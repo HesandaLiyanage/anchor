@@ -1,0 +1,11 @@
+{
+  "agent_name": "provision",
+  "agent_version": "v1",
+  "input": {
+    "team": "recovery",
+    "environment": "staging",
+    "owner_email": "recovery@example.com"
+  },
+  "effects_delay": "250ms",
+  "lease_ttl": "500ms"
+}

@@ -21,6 +21,9 @@ func (s *Store) AppendJournalEntry(ctx context.Context, entry domain.JournalEntr
 			request_hash, idempotency_key, payload, fencing_token
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		ON CONFLICT (run_id, seq, status) DO UPDATE
+		SET payload = EXCLUDED.payload,
+		    fencing_token = EXCLUDED.fencing_token
 	`
 	_, err := s.pool.Exec(ctx, q,
 		string(entry.RunID),

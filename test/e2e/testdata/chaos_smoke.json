@@ -3,8 +3,9 @@
   "num_runs": 40,
   "worker_count": 3,
   "worker_concurrency": 4,
+  "lease_ttl": "600ms",
   "kill_interval": "80ms",
-  "drain_timeout": "4s",
+  "drain_timeout": "8s",
   "effects_delay": "80ms",
   "agent_name": "provision",
   "agent_version": "v1"

@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/HesandaLiyanage/anchor/internal/domain"
 )
@@ -29,7 +30,9 @@ type JournalStore interface {
 	ListJournalEntries(ctx context.Context, runID domain.RunID) ([]domain.JournalEntry, error)
 }
 
-// Claimer claims ready runs for a worker.
+// Claimer claims ready or lease-expired runs for a worker and manages leases.
 type Claimer interface {
-	ClaimRuns(ctx context.Context, workerID string, limit int) ([]domain.Run, error)
+	ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Duration, limit int) ([]domain.Run, error)
+	HeartbeatLease(ctx context.Context, id domain.RunID, workerID string, fencingToken int64, leaseTTL time.Duration) error
+	ReleaseLease(ctx context.Context, id domain.RunID, workerID string, fencingToken int64) error
 }

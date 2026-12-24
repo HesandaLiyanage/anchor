@@ -22,15 +22,18 @@ const (
 
 // Run represents a single execution of a registered agent.
 type Run struct {
-	ID           RunID
-	AgentName    string
-	AgentVersion string
-	Status       RunStatus
-	Input        json.RawMessage
-	Output       json.RawMessage
-	Error        string
-	FencingToken int64
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	CompletedAt  *time.Time
+	ID             RunID
+	AgentName      string
+	AgentVersion   string
+	Status         RunStatus
+	Input          json.RawMessage
+	Output         json.RawMessage
+	Error          string
+	FencingToken   int64
+	LeaseOwner     string
+	LeaseExpiresAt *time.Time
+	Attempt        int
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	CompletedAt    *time.Time
 }

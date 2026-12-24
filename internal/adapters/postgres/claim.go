@@ -3,15 +3,22 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/HesandaLiyanage/anchor/internal/domain"
 )
 
-// ClaimRuns atomically claims up to `limit` PENDING runs using SKIP LOCKED
-// and increments each claimed run's fencing_token.
-func (s *Store) ClaimRuns(ctx context.Context, _ string, limit int) ([]domain.Run, error) {
+// ClaimRuns atomically claims up to `limit` PENDING runs or RUNNING runs whose
+// lease has expired according to PostgreSQL's clock (D2), incrementing fencing_token
+// and attempt in a single round trip.
+func (s *Store) ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Duration, limit int) ([]domain.Run, error) {
 	if limit <= 0 {
 		return nil, nil
+	}
+
+	ttlMillis := leaseTTL.Milliseconds()
+	if ttlMillis <= 0 {
+		ttlMillis = 1
 	}
 
 	const q = `
@@ -19,23 +26,31 @@ func (s *Store) ClaimRuns(ctx context.Context, _ string, limit int) ([]domain.Ru
 			SELECT id
 			FROM runs
 			WHERE status = $1
+			   OR (status = $2 AND lease_expires_at < now())
 			ORDER BY created_at ASC
 			FOR UPDATE SKIP LOCKED
-			LIMIT $2
+			LIMIT $3
 		)
 		UPDATE runs r
-		SET status = $3,
+		SET status = $2,
+		    lease_owner = $4,
+		    lease_expires_at = now() + ($5 * interval '1 millisecond'),
 		    fencing_token = r.fencing_token + 1,
+		    attempt = r.attempt + 1,
 		    updated_at = now()
 		FROM candidate c
 		WHERE r.id = c.id
-		RETURNING r.id, r.agent_name, r.agent_version, r.status, r.input, r.output, r.error, r.fencing_token, r.created_at, r.updated_at, r.completed_at
+		RETURNING r.id, r.agent_name, r.agent_version, r.status, r.input, r.output, r.error,
+		          r.fencing_token, r.lease_owner, r.lease_expires_at, r.attempt,
+		          r.created_at, r.updated_at, r.completed_at
 	`
 
 	rows, err := s.pool.Query(ctx, q,
 		string(domain.RunStatusPending),
-		limit,
 		string(domain.RunStatusRunning),
+		limit,
+		workerID,
+		ttlMillis,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("claim runs: %w", err)
@@ -54,6 +69,9 @@ func (s *Store) ClaimRuns(ctx context.Context, _ string, limit int) ([]domain.Ru
 			&run.Output,
 			&run.Error,
 			&run.FencingToken,
+			&run.LeaseOwner,
+			&run.LeaseExpiresAt,
+			&run.Attempt,
 			&run.CreatedAt,
 			&run.UpdatedAt,
 			&run.CompletedAt,

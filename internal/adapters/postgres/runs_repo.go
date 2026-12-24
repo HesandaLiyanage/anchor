@@ -26,7 +26,9 @@ func (s *Store) CreateRun(ctx context.Context, params ports.CreateRunParams) (do
 	const q = `
 		INSERT INTO runs (id, agent_name, agent_version, status, input)
 		VALUES ($1, $2, $3, $4, $5)
-		RETURNING id, agent_name, agent_version, status, input, output, error, fencing_token, created_at, updated_at, completed_at
+		RETURNING id, agent_name, agent_version, status, input, output, error,
+		          fencing_token, lease_owner, lease_expires_at, attempt,
+		          created_at, updated_at, completed_at
 	`
 	var run domain.Run
 	err := s.pool.QueryRow(ctx, q,
@@ -44,6 +46,9 @@ func (s *Store) CreateRun(ctx context.Context, params ports.CreateRunParams) (do
 		&run.Output,
 		&run.Error,
 		&run.FencingToken,
+		&run.LeaseOwner,
+		&run.LeaseExpiresAt,
+		&run.Attempt,
 		&run.CreatedAt,
 		&run.UpdatedAt,
 		&run.CompletedAt,
@@ -57,7 +62,9 @@ func (s *Store) CreateRun(ctx context.Context, params ports.CreateRunParams) (do
 // GetRun retrieves a single run by ID.
 func (s *Store) GetRun(ctx context.Context, id domain.RunID) (domain.Run, error) {
 	const q = `
-		SELECT id, agent_name, agent_version, status, input, output, error, fencing_token, created_at, updated_at, completed_at
+		SELECT id, agent_name, agent_version, status, input, output, error,
+		       fencing_token, lease_owner, lease_expires_at, attempt,
+		       created_at, updated_at, completed_at
 		FROM runs
 		WHERE id = $1
 	`
@@ -71,6 +78,9 @@ func (s *Store) GetRun(ctx context.Context, id domain.RunID) (domain.Run, error)
 		&run.Output,
 		&run.Error,
 		&run.FencingToken,
+		&run.LeaseOwner,
+		&run.LeaseExpiresAt,
+		&run.Attempt,
 		&run.CreatedAt,
 		&run.UpdatedAt,
 		&run.CompletedAt,
