@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,6 +35,7 @@ type effectsStats struct {
 // Runner drives a full chaos workload against an Anchor stack and collects ground-truth metrics.
 type Runner struct {
 	cfg        config.ChaosConfig
+	mode       string
 	apiClient  *client.Client
 	supervisor *Supervisor
 	httpClient *http.Client
@@ -40,12 +43,16 @@ type Runner struct {
 }
 
 // NewRunner creates a chaos Runner wired with public client and worker supervisor.
-func NewRunner(cfg config.ChaosConfig, apiClient *client.Client, supervisor *Supervisor, logger *slog.Logger) *Runner {
+func NewRunner(cfg config.ChaosConfig, mode string, apiClient *client.Client, supervisor *Supervisor, logger *slog.Logger) *Runner {
 	if logger == nil {
 		logger = slog.Default()
 	}
+	if mode == "" {
+		mode = "anchor"
+	}
 	return &Runner{
 		cfg:        cfg,
+		mode:       mode,
 		apiClient:  apiClient,
 		supervisor: supervisor,
 		httpClient: &http.Client{Timeout: 10 * time.Second},
@@ -53,19 +60,19 @@ func NewRunner(cfg config.ChaosConfig, apiClient *client.Client, supervisor *Sup
 	}
 }
 
-// Run executes the seeded chaos experiment and returns the ground-truth Report.
-func (r *Runner) Run(ctx context.Context) (Report, error) {
+// Run executes the seeded chaos experiment and returns the ground-truth Report and Schedule.
+func (r *Runner) Run(ctx context.Context) (Report, Schedule, error) {
 	started := time.Now()
 
 	if err := r.postReset(ctx, r.cfg.FakeLLMURL); err != nil {
-		return Report{}, fmt.Errorf("reset fakellm: %w", err)
+		return Report{}, Schedule{}, fmt.Errorf("reset fakellm: %w", err)
 	}
 	if err := r.postReset(ctx, r.cfg.EffectsURL); err != nil {
-		return Report{}, fmt.Errorf("reset effects: %w", err)
+		return Report{}, Schedule{}, fmt.Errorf("reset effects: %w", err)
 	}
 
 	if err := r.supervisor.Start(); err != nil {
-		return Report{}, fmt.Errorf("start workers: %w", err)
+		return Report{}, Schedule{}, fmt.Errorf("start workers: %w", err)
 	}
 	defer r.supervisor.Stop()
 
@@ -84,21 +91,20 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 	if err != nil {
 		cancelFaults()
 		<-faultDone
-		return Report{}, err
+		return Report{}, sched, err
 	}
 
-	// Keep injecting faults briefly while runs execute, then stop faults and drain.
 	drainDeadline := time.Now().Add(r.cfg.DrainTimeout)
 	faultStopAt := time.Now().Add(r.cfg.DrainTimeout / 2)
 
-	statuses := make(map[string]string, len(runIDs))
+	finalViews := make(map[string]apiv1.RunView, len(runIDs))
 	for time.Now().Before(drainDeadline) {
 		if time.Now().After(faultStopAt) {
 			cancelFaults()
 		}
 		allDone := true
 		for _, id := range runIDs {
-			if isTerminalStatus(statuses[id]) {
+			if isTerminalStatus(finalViews[id].Status) {
 				continue
 			}
 			view, err := r.apiClient.GetRun(ctx, id)
@@ -106,7 +112,7 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 				allDone = false
 				continue
 			}
-			statuses[id] = view.Status
+			finalViews[id] = view
 			if !isTerminalStatus(view.Status) {
 				allDone = false
 			}
@@ -118,7 +124,7 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 		case <-ctx.Done():
 			cancelFaults()
 			<-faultDone
-			return Report{}, ctx.Err()
+			return Report{}, sched, ctx.Err()
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
@@ -128,14 +134,16 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 
 	var llmStats fakeLLMStats
 	if err := r.getJSON(ctx, r.cfg.FakeLLMURL+"/stats", &llmStats); err != nil {
-		return Report{}, fmt.Errorf("fetch fakellm stats: %w", err)
+		return Report{}, sched, fmt.Errorf("fetch fakellm stats: %w", err)
 	}
 	var fxStats effectsStats
 	if err := r.getJSON(ctx, r.cfg.EffectsURL+"/stats", &fxStats); err != nil {
-		return Report{}, fmt.Errorf("fetch effects stats: %w", err)
+		return Report{}, sched, fmt.Errorf("fetch effects stats: %w", err)
 	}
 
+	elapsed := time.Since(started)
 	rep := Report{
+		Mode:             r.mode,
 		Seed:             r.cfg.Seed,
 		RunsTotal:        len(runIDs),
 		TotalEffects:     fxStats.TotalEffects,
@@ -147,13 +155,19 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 		LLMRespentCalls:  llmStats.RespentCalls,
 		LLMRespentTokens: llmStats.RespentTokens,
 		FaultsInjected:   int(faultsInjected.Load()),
-		Duration:         time.Since(started),
+		Duration:         elapsed,
 	}
 
+	var recoveryLatenciesMs []float64
 	for _, id := range runIDs {
-		switch statuses[id] {
+		v := finalViews[id]
+		switch v.Status {
 		case "COMPLETED":
 			rep.RunsCompleted++
+			if v.FencingToken > 1 && v.CompletedAt != nil {
+				rep.RecoveredRuns++
+				recoveryLatenciesMs = append(recoveryLatenciesMs, float64(v.CompletedAt.Sub(v.CreatedAt).Milliseconds()))
+			}
 		case "FAILED":
 			rep.RunsFailed++
 		case "NEEDS_ATTENTION":
@@ -163,7 +177,30 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 		}
 	}
 
-	return rep, nil
+	if len(recoveryLatenciesMs) > 0 {
+		sort.Float64s(recoveryLatenciesMs)
+		rep.RecoveryP50Ms = percentile(recoveryLatenciesMs, 50)
+		rep.RecoveryP99Ms = percentile(recoveryLatenciesMs, 99)
+	}
+	if elapsed.Seconds() > 0 {
+		rep.ThroughputRunsPerSec = float64(rep.RunsCompleted) / elapsed.Seconds()
+	}
+
+	return rep, sched, nil
+}
+
+func percentile(sorted []float64, p float64) float64 {
+	if len(sorted) == 0 {
+		return 0
+	}
+	idx := int(math.Ceil((p/100.0)*float64(len(sorted)))) - 1
+	if idx < 0 {
+		idx = 0
+	}
+	if idx >= len(sorted) {
+		idx = len(sorted) - 1
+	}
+	return sorted[idx]
 }
 
 func (r *Runner) enqueueRuns(ctx context.Context) ([]string, error) {
@@ -173,7 +210,7 @@ func (r *Runner) enqueueRuns(ctx context.Context) ([]string, error) {
 		firstErr error
 		errOnce  sync.Once
 	)
-	sem := make(chan struct{}, 16)
+	sem := make(chan struct{}, 32)
 
 	for i := 0; i < r.cfg.NumRuns; i++ {
 		wg.Add(1)
