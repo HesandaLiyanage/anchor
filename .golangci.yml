@@ -1,0 +1,70 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+  settings:
+    depguard:
+      rules:
+        domain-isolation:
+          files:
+            - "**/internal/domain/**"
+          deny:
+            - pkg: github.com/HesandaLiyanage/anchor/internal/adapters
+              desc: domain must not depend on adapters
+            - pkg: github.com/HesandaLiyanage/anchor/internal/transport
+              desc: domain must not depend on transport
+            - pkg: github.com/HesandaLiyanage/anchor/internal/service
+              desc: domain must not depend on service
+            - pkg: github.com/HesandaLiyanage/anchor/internal/engine
+              desc: domain must not depend on engine
+            - pkg: github.com/HesandaLiyanage/anchor/internal/worker
+              desc: domain must not depend on worker
+            - pkg: github.com/HesandaLiyanage/anchor/api/v1
+              desc: domain must not depend on wire DTOs
+            - pkg: github.com/jackc/pgx
+              desc: domain must not depend on pgx
+        ports-isolation:
+          files:
+            - "**/internal/ports/**"
+          deny:
+            - pkg: github.com/HesandaLiyanage/anchor/internal/adapters
+              desc: ports must not depend on adapters
+            - pkg: github.com/HesandaLiyanage/anchor/internal/transport
+              desc: ports must not depend on transport
+            - pkg: github.com/HesandaLiyanage/anchor/internal/service
+              desc: ports must not depend on service
+            - pkg: github.com/HesandaLiyanage/anchor/internal/engine
+              desc: ports must not depend on engine
+            - pkg: github.com/HesandaLiyanage/anchor/internal/worker
+              desc: ports must not depend on worker
+            - pkg: github.com/HesandaLiyanage/anchor/api/v1
+              desc: ports must not depend on wire DTOs
+        core-no-adapters-or-transport:
+          files:
+            - "**/internal/service/**"
+            - "**/internal/engine/**"
+            - "**/internal/worker/**"
+          deny:
+            - pkg: github.com/HesandaLiyanage/anchor/internal/adapters
+              desc: core must depend on ports, not concrete adapters
+            - pkg: github.com/HesandaLiyanage/anchor/internal/transport
+              desc: core must not depend on transport
+            - pkg: github.com/HesandaLiyanage/anchor/api/v1
+              desc: core must not depend on wire DTOs
+        public-edge-isolation:
+          files:
+            - "**/api/**"
+            - "**/client/**"
+          deny:
+            - pkg: github.com/HesandaLiyanage/anchor/internal
+              desc: public wire contracts and client must not import internal packages

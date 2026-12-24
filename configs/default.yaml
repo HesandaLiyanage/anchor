@@ -1,0 +1,30 @@
+database:
+  dsn: "postgres://anchor:anchor_dev_password@localhost:5432/anchor?sslmode=disable"
+  max_conns: 20
+
+server:
+  addr: ":8080"
+  read_timeout: "10s"
+  write_timeout: "30s"
+  shutdown_timeout: "10s"
+
+worker:
+  id: "worker-1"
+  concurrency: 16
+  poll_interval: "100ms"
+  claim_batch_size: 4
+  lease_ttl: "5s"
+  drain_timeout: "10s"
+
+llm:
+  base_url: "http://localhost:8081"
+  timeout: "15s"
+
+tools:
+  base_url: "http://localhost:8082"
+  timeout: "15s"
+
+sim:
+  fakellm_addr: ":8081"
+  fakellm_fixtures: "configs/fakellm-fixtures.json"
+  effects_addr: ":8082"

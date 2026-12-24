@@ -1,0 +1,24 @@
+{
+  "default_response": {
+    "output": {
+      "provider": "aws",
+      "region": "us-east-1",
+      "instances": 2,
+      "instance_type": "t3.medium"
+    },
+    "prompt_tokens": 240,
+    "completion_tokens": 110
+  },
+  "responses": {
+    "plan": {
+      "output": {
+        "provider": "aws",
+        "region": "us-east-1",
+        "instances": 3,
+        "instance_type": "c7g.large"
+      },
+      "prompt_tokens": 320,
+      "completion_tokens": 180
+    }
+  }
+}
