@@ -86,6 +86,31 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	setString(&cfg.Sim.FakeLLMAddr, getenv("ANCHOR_SIM_FAKELLM_ADDR"))
 	setString(&cfg.Sim.FakeLLMFixtures, getenv("ANCHOR_SIM_FAKELLM_FIXTURES"))
 	setString(&cfg.Sim.EffectsAddr, getenv("ANCHOR_SIM_EFFECTS_ADDR"))
+	if err := setDuration(&cfg.Sim.EffectsDelay, "ANCHOR_SIM_EFFECTS_DELAY", getenv("ANCHOR_SIM_EFFECTS_DELAY")); err != nil {
+		return err
+	}
+
+	if err := setInt64(&cfg.Chaos.Seed, "ANCHOR_CHAOS_SEED", getenv("ANCHOR_CHAOS_SEED")); err != nil {
+		return err
+	}
+	if err := setInt(&cfg.Chaos.NumRuns, "ANCHOR_CHAOS_NUM_RUNS", getenv("ANCHOR_CHAOS_NUM_RUNS")); err != nil {
+		return err
+	}
+	if err := setInt(&cfg.Chaos.WorkerCount, "ANCHOR_CHAOS_WORKER_COUNT", getenv("ANCHOR_CHAOS_WORKER_COUNT")); err != nil {
+		return err
+	}
+	if err := setDuration(&cfg.Chaos.KillInterval, "ANCHOR_CHAOS_KILL_INTERVAL", getenv("ANCHOR_CHAOS_KILL_INTERVAL")); err != nil {
+		return err
+	}
+	if err := setDuration(&cfg.Chaos.DrainTimeout, "ANCHOR_CHAOS_DRAIN_TIMEOUT", getenv("ANCHOR_CHAOS_DRAIN_TIMEOUT")); err != nil {
+		return err
+	}
+	setString(&cfg.Chaos.ServerURL, getenv("ANCHOR_CHAOS_SERVER_URL"))
+	setString(&cfg.Chaos.FakeLLMURL, getenv("ANCHOR_CHAOS_FAKELLM_URL"))
+	setString(&cfg.Chaos.EffectsURL, getenv("ANCHOR_CHAOS_EFFECTS_URL"))
+	setString(&cfg.Chaos.WorkerBin, getenv("ANCHOR_CHAOS_WORKER_BIN"))
+	setString(&cfg.Chaos.AgentName, getenv("ANCHOR_CHAOS_AGENT_NAME"))
+	setString(&cfg.Chaos.AgentVersion, getenv("ANCHOR_CHAOS_AGENT_VERSION"))
 
 	return nil
 }
@@ -117,6 +142,18 @@ func setInt32(dst *int32, name, val string) error {
 		return fmt.Errorf("invalid %s=%q: %w", name, val, err)
 	}
 	*dst = int32(n)
+	return nil
+}
+
+func setInt64(dst *int64, name, val string) error {
+	if val == "" {
+		return nil
+	}
+	n, err := strconv.ParseInt(val, 10, 64)
+	if err != nil {
+		return fmt.Errorf("invalid %s=%q: %w", name, val, err)
+	}
+	*dst = n
 	return nil
 }
 

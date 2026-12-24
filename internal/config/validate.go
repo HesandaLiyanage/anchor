@@ -62,6 +62,19 @@ func (c Config) Validate() error {
 	if c.Tools.Timeout <= 0 {
 		errs = append(errs, errors.New("tools.timeout must be > 0"))
 	}
+	if c.Sim.EffectsDelay < 0 {
+		errs = append(errs, errors.New("sim.effects_delay must be >= 0"))
+	}
+
+	if c.Chaos.NumRuns <= 0 {
+		errs = append(errs, fmt.Errorf("chaos.num_runs must be > 0, got %d", c.Chaos.NumRuns))
+	}
+	if c.Chaos.WorkerCount <= 0 {
+		errs = append(errs, fmt.Errorf("chaos.worker_count must be > 0, got %d", c.Chaos.WorkerCount))
+	}
+	if c.Chaos.DrainTimeout <= 0 {
+		errs = append(errs, errors.New("chaos.drain_timeout must be > 0"))
+	}
 
 	return errors.Join(errs...)
 }

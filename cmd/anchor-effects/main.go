@@ -26,7 +26,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	srv := effects.NewServer(effects.NewLedger())
+	srv := effects.NewServer(effects.NewLedger(), effects.Options{Delay: cfg.Sim.EffectsDelay})
 	httpSrv := &http.Server{
 		Addr:         cfg.Sim.EffectsAddr,
 		Handler:      srv.Handler(),

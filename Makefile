@@ -1,4 +1,4 @@
-.PHONY: build test test-unit test-e2e lint vet clean compose-up compose-down
+.PHONY: build test test-unit test-e2e scoreboard lint vet clean compose-up compose-down
 
 BIN_DIR := ./bin
 
@@ -8,6 +8,10 @@ build:
 	go build -o $(BIN_DIR)/anchor-worker ./cmd/anchor-worker
 	go build -o $(BIN_DIR)/anchor-fakellm ./cmd/anchor-fakellm
 	go build -o $(BIN_DIR)/anchor-effects ./cmd/anchor-effects
+	go build -o $(BIN_DIR)/anchor-chaos ./cmd/anchor-chaos
+
+scoreboard: build
+	$(BIN_DIR)/anchor-chaos -config configs/chaos-smoke.yaml
 
 vet:
 	go vet ./...
