@@ -1,0 +1,15 @@
+{
+  "agent_name": "provision",
+  "agent_version": "v1",
+  "input": {
+    "team": "platform",
+    "environment": "staging",
+    "owner_email": "platform@example.com"
+  },
+  "expected_steps": ["plan", "price", "deploy", "email"],
+  "expected_llm_calls": 1,
+  "expected_respent_tokens": 0,
+  "expected_total_effects": 3,
+  "expected_unique_effects": 3,
+  "expected_duplicate_effects": 0
+}

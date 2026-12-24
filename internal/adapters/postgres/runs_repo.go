@@ -1,0 +1,128 @@
+package postgres
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/HesandaLiyanage/anchor/internal/domain"
+	"github.com/HesandaLiyanage/anchor/internal/ports"
+)
+
+// CreateRun inserts a new PENDING run into PostgreSQL.
+func (s *Store) CreateRun(ctx context.Context, params ports.CreateRunParams) (domain.Run, error) {
+	input := params.Input
+	if len(input) == 0 {
+		input = json.RawMessage(`{}`)
+	}
+	version := params.AgentVersion
+	if version == "" {
+		version = "v1"
+	}
+
+	const q = `
+		INSERT INTO runs (id, agent_name, agent_version, status, input)
+		VALUES ($1, $2, $3, $4, $5)
+		RETURNING id, agent_name, agent_version, status, input, output, error, fencing_token, created_at, updated_at, completed_at
+	`
+	var run domain.Run
+	err := s.pool.QueryRow(ctx, q,
+		string(params.ID),
+		params.AgentName,
+		version,
+		string(domain.RunStatusPending),
+		[]byte(input),
+	).Scan(
+		&run.ID,
+		&run.AgentName,
+		&run.AgentVersion,
+		&run.Status,
+		&run.Input,
+		&run.Output,
+		&run.Error,
+		&run.FencingToken,
+		&run.CreatedAt,
+		&run.UpdatedAt,
+		&run.CompletedAt,
+	)
+	if err != nil {
+		return domain.Run{}, fmt.Errorf("create run: %w", err)
+	}
+	return run, nil
+}
+
+// GetRun retrieves a single run by ID.
+func (s *Store) GetRun(ctx context.Context, id domain.RunID) (domain.Run, error) {
+	const q = `
+		SELECT id, agent_name, agent_version, status, input, output, error, fencing_token, created_at, updated_at, completed_at
+		FROM runs
+		WHERE id = $1
+	`
+	var run domain.Run
+	err := s.pool.QueryRow(ctx, q, string(id)).Scan(
+		&run.ID,
+		&run.AgentName,
+		&run.AgentVersion,
+		&run.Status,
+		&run.Input,
+		&run.Output,
+		&run.Error,
+		&run.FencingToken,
+		&run.CreatedAt,
+		&run.UpdatedAt,
+		&run.CompletedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Run{}, fmt.Errorf("get run %s: %w", id, domain.ErrNotFound)
+	}
+	if err != nil {
+		return domain.Run{}, fmt.Errorf("get run %s: %w", id, err)
+	}
+	return run, nil
+}
+
+// CompleteRun marks a run COMPLETED and stores its JSON output.
+func (s *Store) CompleteRun(ctx context.Context, id domain.RunID, _ int64, output json.RawMessage) error {
+	if len(output) == 0 {
+		output = json.RawMessage(`{}`)
+	}
+	const q = `
+		UPDATE runs
+		SET status = $2,
+		    output = $3,
+		    updated_at = now(),
+		    completed_at = now()
+		WHERE id = $1
+	`
+	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusCompleted), []byte(output))
+	if err != nil {
+		return fmt.Errorf("complete run %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("complete run %s: %w", id, domain.ErrNotFound)
+	}
+	return nil
+}
+
+// FailRun marks a run FAILED and records its error message.
+func (s *Store) FailRun(ctx context.Context, id domain.RunID, _ int64, errMsg string) error {
+	const q = `
+		UPDATE runs
+		SET status = $2,
+		    error = $3,
+		    updated_at = now(),
+		    completed_at = now()
+		WHERE id = $1
+	`
+	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusFailed), errMsg)
+	if err != nil {
+		return fmt.Errorf("fail run %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("fail run %s: %w", id, domain.ErrNotFound)
+	}
+	return nil
+}
