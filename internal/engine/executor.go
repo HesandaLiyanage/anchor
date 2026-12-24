@@ -42,6 +42,11 @@ func NewExecutor(
 	}
 }
 
+// RegisteredAgents returns all "name@version" keys this executor can run (D11).
+func (e *Executor) RegisteredAgents() []string {
+	return e.registry.RegisteredKeys()
+}
+
 // Execute loads the run's journal in one query (D8), replays completed steps,
 // runs remaining steps, and persists the terminal state.
 func (e *Executor) Execute(ctx context.Context, run domain.Run) error {

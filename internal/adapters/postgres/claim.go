@@ -9,9 +9,9 @@ import (
 )
 
 // ClaimRuns atomically claims up to `limit` PENDING runs or RUNNING runs whose
-// lease has expired according to PostgreSQL's clock (D2), incrementing fencing_token
-// and attempt in a single round trip.
-func (s *Store) ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Duration, limit int) ([]domain.Run, error) {
+// lease has expired according to PostgreSQL's clock (D2), filtered to registered
+// "agent_name@agent_version" keys when agentKeys is non-empty (D11).
+func (s *Store) ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Duration, agentKeys []string, limit int) ([]domain.Run, error) {
 	if limit <= 0 {
 		return nil, nil
 	}
@@ -20,13 +20,16 @@ func (s *Store) ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Du
 	if ttlMillis <= 0 {
 		ttlMillis = 1
 	}
+	if agentKeys == nil {
+		agentKeys = []string{}
+	}
 
 	const q = `
 		WITH candidate AS (
 			SELECT id
 			FROM runs
-			WHERE status = $1
-			   OR (status = $2 AND lease_expires_at < now())
+			WHERE (status = $1 OR (status = $2 AND lease_expires_at < now()))
+			  AND (cardinality($6::text[]) = 0 OR (agent_name || '@' || agent_version) = ANY($6::text[]))
 			ORDER BY created_at ASC
 			FOR UPDATE SKIP LOCKED
 			LIMIT $3
@@ -51,6 +54,7 @@ func (s *Store) ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Du
 		limit,
 		workerID,
 		ttlMillis,
+		agentKeys,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("claim runs: %w", err)

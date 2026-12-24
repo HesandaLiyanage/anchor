@@ -20,7 +20,7 @@ type fakeClaimer struct {
 	releasedCount atomic.Int64
 }
 
-func (f *fakeClaimer) ClaimRuns(_ context.Context, _ string, _ time.Duration, limit int) ([]domain.Run, error) {
+func (f *fakeClaimer) ClaimRuns(_ context.Context, _ string, _ time.Duration, _ []string, limit int) ([]domain.Run, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.runs) == 0 {
@@ -55,6 +55,10 @@ func (b *blockingExecutor) Execute(ctx context.Context, _ domain.Run) error {
 	<-ctx.Done()
 	b.cancelled.Store(true)
 	return ctx.Err()
+}
+
+func (b *blockingExecutor) RegisteredAgents() []string {
+	return []string{"provision@v1"}
 }
 
 func TestHeartbeatFenceCancelsRunContext(t *testing.T) {

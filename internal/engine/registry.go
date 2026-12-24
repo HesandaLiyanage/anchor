@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"sort"
 	"sync"
 
 	"github.com/HesandaLiyanage/anchor"
@@ -36,6 +37,18 @@ func (r *Registry) Lookup(name, version string) (anchor.AgentHandler, error) {
 		return nil, fmt.Errorf("agent %s@%s not registered", name, version)
 	}
 	return h, nil
+}
+
+// RegisteredKeys returns a sorted slice of "name@version" keys registered in this Registry.
+func (r *Registry) RegisteredKeys() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	keys := make([]string, 0, len(r.handlers))
+	for k := range r.handlers {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func registryKey(name, version string) string {
