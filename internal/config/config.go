@@ -56,6 +56,7 @@ type SimConfig struct {
 	FakeLLMFixtures string        `yaml:"fakellm_fixtures"`
 	EffectsAddr     string        `yaml:"effects_addr"`
 	EffectsDelay    time.Duration `yaml:"effects_delay"`
+	EnforceFencing  bool          `yaml:"enforce_fencing"`
 }
 
 // ChaosConfig configures the process-level chaos harness.
@@ -107,6 +108,7 @@ func Default() Config {
 			FakeLLMFixtures: "configs/fakellm-fixtures.json",
 			EffectsAddr:     ":8082",
 			EffectsDelay:    0,
+			EnforceFencing:  true,
 		},
 		Chaos: ChaosConfig{
 			Seed:         42,
