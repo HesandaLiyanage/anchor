@@ -15,11 +15,20 @@
   - Public wire contracts (`api/v1`), Go `client/`, `internal/service`, `internal/transport/http` with dedicated DTO↔domain mapper, and `anchor-server` / `anchor-worker` binaries.
   - Real multi-process E2E harness (`test/e2e`) + `TestHappyPathEndToEnd` passing against real Postgres + all 4 binaries via `client/`.
 
+### S1 — Thin Chaos Loop / Scoreboard
+- **Status:** Complete
+- **What landed:**
+  - `ChaosConfig` in `internal/config` + `configs/chaos-smoke.yaml` + configurable `SimConfig.EffectsDelay`.
+  - `internal/chaos`: deterministic seeded `Schedule` (`SIGKILL`), real OS process `Supervisor` (`os/exec` + respawn), `Runner`/collector reading `anchor-fakellm` and `anchor-effects` stats, and `Report` formatter/JSON writer.
+  - `cmd/anchor-chaos` binary and `make scoreboard` target.
+  - `test/e2e/chaos_smoke_test.go` running real `anchor-chaos` + `anchor-worker` processes against real Postgres; verified 25 `SIGKILL`s landed mid-run and exposed **28/40 lost runs** prior to lease takeover.
+
 ## Scoreboard History
 
-| Slice | Runs | Duplicates | Lost Runs | Tokens Re-spent | Fenced Rejections | Notes |
-|---|---|---|---|---|---|---|
-| S0 | — | — | — | — | — | Walking skeleton; chaos scoreboard lands in S1 |
+| Slice | Runs | Completed | Lost Runs | Duplicates | Tokens Re-spent | Fenced Rejections | Faults Injected | Notes |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| S0 | — | — | — | — | — | — | — | Walking skeleton; chaos scoreboard landed in S1 |
+| S1 | 40 | 12 | **28** | 0 | 0 | 0 | 25 | Seed 42 (`chaos_smoke.json`): killed runs stay stuck `RUNNING` (no leases yet) |
 
 ## Next Up
-- **S1 — Thin Chaos Loop / Scoreboard:** `cmd/anchor-chaos` supervisor spawning real workers with seeded `SIGKILL` faults, metrics collector, report output, and `make scoreboard`.
+- **S2 — Leases, Heartbeat, Takeover & Graceful Drain:** DB-clock lease expiry (`D2`), heartbeat loop, expired-lease takeover (`lost → 0`), and `SIGTERM` drain with immediate lease release (`D12`).

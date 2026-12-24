@@ -33,18 +33,32 @@ type EffectsStats struct {
 	FencedRejections int `json:"fenced_rejections"`
 }
 
+// HarnessOptions tunes the E2E stack for specific scenarios.
+type HarnessOptions struct {
+	WorkerCount  int
+	EffectsDelay time.Duration
+}
+
 // Harness manages a real end-to-end Anchor stack running as separate OS processes.
 type Harness struct {
 	Client     *client.Client
 	FakeLLMURL string
 	EffectsURL string
 	ServerURL  string
+	DSN        string
+	BinDir     string
+	BaseEnv    []string
 }
 
-// StartHarness builds all Anchor binaries, starts PostgreSQL via testcontainers,
-// launches fakellm, effects, server, and workerCount worker processes, and waits
-// for all services to become healthy.
+// StartHarness builds all Anchor binaries and starts a default stack with workerCount workers.
 func StartHarness(t *testing.T, workerCount int) *Harness {
+	t.Helper()
+	return StartHarnessWithOptions(t, HarnessOptions{WorkerCount: workerCount})
+}
+
+// StartHarnessWithOptions builds all Anchor binaries, starts PostgreSQL via testcontainers,
+// launches fakellm, effects, server, and WorkerCount worker processes, and waits for readiness.
+func StartHarnessWithOptions(t *testing.T, opts HarnessOptions) *Harness {
 	t.Helper()
 
 	repoRoot := findRepoRoot(t)
@@ -54,6 +68,7 @@ func StartHarness(t *testing.T, workerCount int) *Harness {
 	buildBinary(t, repoRoot, filepath.Join(binDir, "anchor-effects"), "./cmd/anchor-effects")
 	buildBinary(t, repoRoot, filepath.Join(binDir, "anchor-server"), "./cmd/anchor-server")
 	buildBinary(t, repoRoot, filepath.Join(binDir, "anchor-worker"), "./cmd/anchor-worker")
+	buildBinary(t, repoRoot, filepath.Join(binDir, "anchor-chaos"), "./cmd/anchor-chaos")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -90,6 +105,7 @@ func StartHarness(t *testing.T, workerCount int) *Harness {
 		fmt.Sprintf("ANCHOR_SIM_FAKELLM_ADDR=127.0.0.1:%d", fakellmPort),
 		"ANCHOR_SIM_FAKELLM_FIXTURES="+filepath.Join(repoRoot, "configs", "fakellm-fixtures.json"),
 		fmt.Sprintf("ANCHOR_SIM_EFFECTS_ADDR=127.0.0.1:%d", effectsPort),
+		"ANCHOR_SIM_EFFECTS_DELAY="+opts.EffectsDelay.String(),
 		fmt.Sprintf("ANCHOR_SERVER_ADDR=127.0.0.1:%d", serverPort),
 		"ANCHOR_LLM_BASE_URL="+fakellmURL,
 		"ANCHOR_TOOLS_BASE_URL="+effectsURL,
@@ -105,7 +121,7 @@ func StartHarness(t *testing.T, workerCount int) *Harness {
 	startProcess(t, filepath.Join(binDir, "anchor-server"), baseEnv)
 	waitHTTPReady(t, serverURL+"/healthz", 15*time.Second)
 
-	for i := 0; i < workerCount; i++ {
+	for i := 0; i < opts.WorkerCount; i++ {
 		workerEnv := append([]string{}, baseEnv...)
 		workerEnv = append(workerEnv, fmt.Sprintf("ANCHOR_WORKER_ID=e2e-worker-%d", i+1))
 		startProcess(t, filepath.Join(binDir, "anchor-worker"), workerEnv)
@@ -116,6 +132,9 @@ func StartHarness(t *testing.T, workerCount int) *Harness {
 		FakeLLMURL: fakellmURL,
 		EffectsURL: effectsURL,
 		ServerURL:  serverURL,
+		DSN:        dsn,
+		BinDir:     binDir,
+		BaseEnv:    baseEnv,
 	}
 }
 

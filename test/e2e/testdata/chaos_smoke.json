@@ -1,0 +1,11 @@
+{
+  "seed": 42,
+  "num_runs": 40,
+  "worker_count": 3,
+  "worker_concurrency": 4,
+  "kill_interval": "80ms",
+  "drain_timeout": "4s",
+  "effects_delay": "80ms",
+  "agent_name": "provision",
+  "agent_version": "v1"
+}
