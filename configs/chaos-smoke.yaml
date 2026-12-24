@@ -1,0 +1,44 @@
+database:
+  dsn: "postgres://anchor:anchor_dev_password@localhost:5432/anchor?sslmode=disable"
+  max_conns: 25
+
+server:
+  addr: ":8080"
+  read_timeout: "10s"
+  write_timeout: "30s"
+  shutdown_timeout: "10s"
+
+worker:
+  id: "worker-1"
+  concurrency: 8
+  poll_interval: "50ms"
+  claim_batch_size: 4
+  lease_ttl: "2s"
+  drain_timeout: "5s"
+
+llm:
+  base_url: "http://localhost:8081"
+  timeout: "10s"
+
+tools:
+  base_url: "http://localhost:8082"
+  timeout: "10s"
+
+sim:
+  fakellm_addr: ":8081"
+  fakellm_fixtures: "configs/fakellm-fixtures.json"
+  effects_addr: ":8082"
+  effects_delay: "20ms"
+
+chaos:
+  seed: 42
+  num_runs: 100
+  worker_count: 4
+  kill_interval: "200ms"
+  drain_timeout: "10s"
+  server_url: "http://localhost:8080"
+  fakellm_url: "http://localhost:8081"
+  effects_url: "http://localhost:8082"
+  worker_bin: "./bin/anchor-worker"
+  agent_name: "provision"
+  agent_version: "v1"

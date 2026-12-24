@@ -11,6 +11,7 @@ type Config struct {
 	LLM      LLMConfig      `yaml:"llm"`
 	Tools    ToolsConfig    `yaml:"tools"`
 	Sim      SimConfig      `yaml:"sim"`
+	Chaos    ChaosConfig    `yaml:"chaos"`
 }
 
 // DatabaseConfig configures the PostgreSQL connection pool.
@@ -51,9 +52,25 @@ type ToolsConfig struct {
 
 // SimConfig configures simulated external services (fakellm and effects).
 type SimConfig struct {
-	FakeLLMAddr     string `yaml:"fakellm_addr"`
-	FakeLLMFixtures string `yaml:"fakellm_fixtures"`
-	EffectsAddr     string `yaml:"effects_addr"`
+	FakeLLMAddr     string        `yaml:"fakellm_addr"`
+	FakeLLMFixtures string        `yaml:"fakellm_fixtures"`
+	EffectsAddr     string        `yaml:"effects_addr"`
+	EffectsDelay    time.Duration `yaml:"effects_delay"`
+}
+
+// ChaosConfig configures the process-level chaos harness.
+type ChaosConfig struct {
+	Seed         int64         `yaml:"seed"`
+	NumRuns      int           `yaml:"num_runs"`
+	WorkerCount  int           `yaml:"worker_count"`
+	KillInterval time.Duration `yaml:"kill_interval"`
+	DrainTimeout time.Duration `yaml:"drain_timeout"`
+	ServerURL    string        `yaml:"server_url"`
+	FakeLLMURL   string        `yaml:"fakellm_url"`
+	EffectsURL   string        `yaml:"effects_url"`
+	WorkerBin    string        `yaml:"worker_bin"`
+	AgentName    string        `yaml:"agent_name"`
+	AgentVersion string        `yaml:"agent_version"`
 }
 
 // Default returns the single source of truth for all default values.
@@ -89,6 +106,20 @@ func Default() Config {
 			FakeLLMAddr:     ":8081",
 			FakeLLMFixtures: "configs/fakellm-fixtures.json",
 			EffectsAddr:     ":8082",
+			EffectsDelay:    0,
+		},
+		Chaos: ChaosConfig{
+			Seed:         42,
+			NumRuns:      100,
+			WorkerCount:  4,
+			KillInterval: 250 * time.Millisecond,
+			DrainTimeout: 15 * time.Second,
+			ServerURL:    "http://localhost:8080",
+			FakeLLMURL:   "http://localhost:8081",
+			EffectsURL:   "http://localhost:8082",
+			WorkerBin:    "./bin/anchor-worker",
+			AgentName:    "provision",
+			AgentVersion: "v1",
 		},
 	}
 }

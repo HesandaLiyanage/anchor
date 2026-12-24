@@ -4,9 +4,15 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"time"
 
 	toolproto "github.com/HesandaLiyanage/anchor/api/toolproto/v1"
 )
+
+// Options configures optional simulated behavior on the effects server.
+type Options struct {
+	Delay time.Duration
+}
 
 // ToolResponse is the wire payload returned by POST /v1/tools/{tool}.
 type ToolResponse struct {
@@ -19,13 +25,19 @@ type ToolResponse struct {
 // Server is the ground-truth simulated external tool service.
 type Server struct {
 	ledger *Ledger
+	opts   Options
 	mux    *http.ServeMux
 }
 
 // NewServer constructs an effects HTTP Server backed by the given Ledger.
-func NewServer(ledger *Ledger) *Server {
+func NewServer(ledger *Ledger, opts ...Options) *Server {
+	var o Options
+	if len(opts) > 0 {
+		o = opts[0]
+	}
 	s := &Server{
 		ledger: ledger,
+		opts:   o,
 		mux:    http.NewServeMux(),
 	}
 	s.mux.HandleFunc("POST /v1/tools/{tool}", s.handleInvoke)
@@ -53,6 +65,14 @@ func (s *Server) handleInvoke(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(body) == 0 {
 		body = []byte(`{}`)
+	}
+
+	if s.opts.Delay > 0 {
+		select {
+		case <-time.After(s.opts.Delay):
+		case <-r.Context().Done():
+			return
+		}
 	}
 
 	s.ledger.RecordApplied(runID, stepName)
