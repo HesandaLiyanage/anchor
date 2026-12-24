@@ -92,6 +92,13 @@
   - `internal/adapters/postgres/bench_test.go`: `BenchmarkFencedAppend` (`FOR SHARE` tx), `BenchmarkClaimRuns` (`SKIP LOCKED`).
   - Measured on Apple M2 (`results/benchmarks.md`): 10-step replay **41.2 µs**, 100-step **411.5 µs**, 1,000-step **4.20 ms**; fenced append **597 µs**; `SKIP LOCKED` claim **387 µs**.
 
+### S10 — 5,000-Run Evaluation & Ship
+- **Status:** Complete
+- **What landed:**
+  - `.github/workflows/chaos-eval.yml` + `scripts/run-chaos-eval.sh`: reproducible 5,000-run × 4-mode chaos evaluation on GitHub Actions (`ubuntu-latest`, AMD EPYC 7763 4 vCPUs, PostgreSQL 16).
+  - Run [#51587848922](https://github.com/HesandaLiyanage/anchor/actions/runs/51587848922) completed with **0 duplicates** and **0 lost runs** across 5,000 `anchor` runs (14,873 unique effects, 1,323 recovered runs, 254 faults) vs **1,418 duplicates (9.78%)** in `naive` and **1,155 duplicates (7.84%)** in `checkpoint`.
+  - Committed raw JSON artifacts (`results/raw/`), `results/chaos.md`, `docs/interview-qa.md`, and final `README.md`.
+
 ## Scoreboard History
 
 | Slice | Runs | Completed | Lost Runs | Duplicates | Tokens Re-spent | Fenced Rejections | Faults Injected | Notes |
@@ -102,6 +109,7 @@
 | S3 | 40 | **40** | **0** | **1** | **0** | 0 | 36 | Seed 42 (`SIGKILL` only): replay drives re-spent tokens → 0; 1 crash-window dup |
 | S4 | 40 | **40** | **0** | **21** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT`): zombies fenced; 21 in-flight crash-window dups |
 | S5 | 40 | **40** | **0** | **0** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT` + 15% lost-response): **0 duplicates**, **0 lost**, **0 re-spent tokens** |
+| S10 | **5,000** | **4,919** | **0** | **0** | 50,000* | 0 | **254** | GitHub Actions (`ubuntu-latest`, seed 42): **0 duplicates** across 14,873 effects vs 1,418 (`naive`) & 1,155 (`checkpoint`) |
 
-## Next Up
-- **S10 — 5,000-Run Evaluation & Ship:** Run 5,000-run comparison across all 4 modes on Apple M2, commit `results/chaos.md` + raw JSON + schedule, and finalize `README.md` with measured numbers.
+## Status
+All 10 slices (**S0–S10**) are complete on `main`. Ready for CV publication and collaborative hand-rebuild on a separate branch!

@@ -1,0 +1,23 @@
+{
+  "mode": "checkpoint",
+  "seed": 42,
+  "runs_total": 5000,
+  "runs_completed": 4838,
+  "runs_failed": 162,
+  "runs_needs_attention": 0,
+  "runs_lost": 0,
+  "recovered_runs": 808,
+  "recovery_p50_ms": 16040,
+  "recovery_p99_ms": 23571,
+  "total_effects": 15878,
+  "unique_effects": 14723,
+  "duplicate_effects": 1155,
+  "fenced_rejections": 0,
+  "llm_calls": 5049,
+  "llm_tokens_total": 2524500,
+  "llm_respent_calls": 49,
+  "llm_respent_tokens": 24500,
+  "faults_injected": 188,
+  "duration": 28646561760,
+  "throughput_runs_per_sec": 168.8858872674708
+}
