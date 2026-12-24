@@ -21,6 +21,13 @@ func NewPool(ctx context.Context, cfg config.DatabaseConfig) (*pgxpool.Pool, err
 		return nil, fmt.Errorf("parse postgres dsn: %w", err)
 	}
 	poolCfg.MaxConns = cfg.MaxConns
+	if poolCfg.ConnConfig.RuntimeParams == nil {
+		poolCfg.ConnConfig.RuntimeParams = make(map[string]string)
+	}
+	// Prevent a SIGSTOPped / frozen worker from holding a FOR SHARE row lock indefinitely
+	// and starving SKIP LOCKED lease takeover.
+	poolCfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = "1500"
+	poolCfg.ConnConfig.RuntimeParams["statement_timeout"] = "10000"
 
 	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 	if err != nil {
