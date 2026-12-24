@@ -94,8 +94,8 @@ func (s *Store) GetRun(ctx context.Context, id domain.RunID) (domain.Run, error)
 	return run, nil
 }
 
-// CompleteRun marks a run COMPLETED and stores its JSON output.
-func (s *Store) CompleteRun(ctx context.Context, id domain.RunID, _ int64, output json.RawMessage) error {
+// CompleteRun marks a run COMPLETED and stores its JSON output if fencingToken matches (D1).
+func (s *Store) CompleteRun(ctx context.Context, id domain.RunID, fencingToken int64, output json.RawMessage) error {
 	if len(output) == 0 {
 		output = json.RawMessage(`{}`)
 	}
@@ -103,56 +103,65 @@ func (s *Store) CompleteRun(ctx context.Context, id domain.RunID, _ int64, outpu
 		UPDATE runs
 		SET status = $2,
 		    output = $3,
+		    lease_owner = '',
+		    lease_expires_at = NULL,
 		    updated_at = now(),
 		    completed_at = now()
 		WHERE id = $1
+		  AND fencing_token = $4
 	`
-	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusCompleted), []byte(output))
+	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusCompleted), []byte(output), fencingToken)
 	if err != nil {
 		return fmt.Errorf("complete run %s: %w", id, err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("complete run %s: %w", id, domain.ErrNotFound)
+		return fmt.Errorf("complete run %s (token=%d): %w", id, fencingToken, domain.ErrFenced)
 	}
 	return nil
 }
 
-// FailRun marks a run FAILED and records its error message.
-func (s *Store) FailRun(ctx context.Context, id domain.RunID, _ int64, errMsg string) error {
+// FailRun marks a run FAILED and records its error message if fencingToken matches (D1).
+func (s *Store) FailRun(ctx context.Context, id domain.RunID, fencingToken int64, errMsg string) error {
 	const q = `
 		UPDATE runs
 		SET status = $2,
 		    error = $3,
+		    lease_owner = '',
+		    lease_expires_at = NULL,
 		    updated_at = now(),
 		    completed_at = now()
 		WHERE id = $1
+		  AND fencing_token = $4
 	`
-	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusFailed), errMsg)
+	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusFailed), errMsg, fencingToken)
 	if err != nil {
 		return fmt.Errorf("fail run %s: %w", id, err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("fail run %s: %w", id, domain.ErrNotFound)
+		return fmt.Errorf("fail run %s (token=%d): %w", id, fencingToken, domain.ErrFenced)
 	}
 	return nil
 }
 
-// MarkNeedsAttention transitions a run to NEEDS_ATTENTION (e.g. non-determinism or unsafe intent).
-func (s *Store) MarkNeedsAttention(ctx context.Context, id domain.RunID, _ int64, reason string) error {
+// MarkNeedsAttention transitions a run to NEEDS_ATTENTION if fencingToken matches (D1).
+func (s *Store) MarkNeedsAttention(ctx context.Context, id domain.RunID, fencingToken int64, reason string) error {
 	const q = `
 		UPDATE runs
 		SET status = $2,
 		    error = $3,
+		    lease_owner = '',
+		    lease_expires_at = NULL,
 		    updated_at = now(),
 		    completed_at = now()
 		WHERE id = $1
+		  AND fencing_token = $4
 	`
-	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusNeedsAttention), reason)
+	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusNeedsAttention), reason, fencingToken)
 	if err != nil {
 		return fmt.Errorf("mark needs_attention %s: %w", id, err)
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("mark needs_attention %s: %w", id, domain.ErrNotFound)
+		return fmt.Errorf("mark needs_attention %s (token=%d): %w", id, fencingToken, domain.ErrFenced)
 	}
 	return nil
 }
