@@ -10,10 +10,11 @@ import (
 
 // CreateRunParams carries inputs required to enqueue a new run.
 type CreateRunParams struct {
-	ID           domain.RunID
-	AgentName    string
-	AgentVersion string
-	Input        json.RawMessage
+	ID             domain.RunID
+	AgentName      string
+	AgentVersion   string
+	IdempotencyKey string
+	Input          json.RawMessage
 }
 
 // RunStore persists and retrieves runs.
