@@ -27,8 +27,10 @@ func main() {
 	}
 
 	srv := effects.NewServer(effects.NewLedger(), effects.Options{
-		Delay:          cfg.Sim.EffectsDelay,
-		EnforceFencing: cfg.Sim.EnforceFencing,
+		Delay:            cfg.Sim.EffectsDelay,
+		EnforceFencing:   cfg.Sim.EnforceFencing,
+		LostResponseRate: cfg.Sim.LostResponseRate,
+		FaultSeed:        cfg.Sim.FaultSeed,
 	})
 	httpSrv := &http.Server{
 		Addr:         cfg.Sim.EffectsAddr,

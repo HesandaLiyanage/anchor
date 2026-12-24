@@ -82,6 +82,10 @@ func (stubTools) Invoke(_ context.Context, call ports.ToolCall) (ports.ToolResul
 	return ports.ToolResult{Output: out}, nil
 }
 
+func (stubTools) Query(_ context.Context, _, _ string) (ports.ToolResult, bool, error) {
+	return ports.ToolResult{}, false, nil
+}
+
 func TestExecutorRunsProvisionAgentAndJournalsAllSteps(t *testing.T) {
 	store := &memStore{runs: make(map[domain.RunID]domain.Run)}
 	run := domain.Run{

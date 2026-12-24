@@ -47,6 +47,10 @@ func (c *countingTools) Invoke(_ context.Context, call ports.ToolCall) (ports.To
 	return ports.ToolResult{Output: out}, nil
 }
 
+func (c *countingTools) Query(_ context.Context, _, _ string) (ports.ToolResult, bool, error) {
+	return ports.ToolResult{}, false, nil
+}
+
 func TestReplaySkipsCompletedStepsWithZeroReexecution(t *testing.T) {
 	for _, crashOnToolCall := range []int64{1, 2, 3} {
 		store := &memStore{runs: make(map[domain.RunID]domain.Run)}

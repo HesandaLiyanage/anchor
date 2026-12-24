@@ -32,7 +32,8 @@ type ToolResult struct {
 	Output json.RawMessage
 }
 
-// ToolInvoker is the outgoing port for invoking external tools.
+// ToolInvoker is the outgoing port for invoking and querying external tools.
 type ToolInvoker interface {
 	Invoke(ctx context.Context, call ToolCall) (ToolResult, error)
+	Query(ctx context.Context, toolName, idempotencyKey string) (ToolResult, bool, error)
 }

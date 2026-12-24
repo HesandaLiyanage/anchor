@@ -92,6 +92,12 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	if err := setBool(&cfg.Sim.EnforceFencing, "ANCHOR_SIM_ENFORCE_FENCING", getenv("ANCHOR_SIM_ENFORCE_FENCING")); err != nil {
 		return err
 	}
+	if err := setFloat64(&cfg.Sim.LostResponseRate, "ANCHOR_SIM_LOST_RESPONSE_RATE", getenv("ANCHOR_SIM_LOST_RESPONSE_RATE")); err != nil {
+		return err
+	}
+	if err := setInt64(&cfg.Sim.FaultSeed, "ANCHOR_SIM_FAULT_SEED", getenv("ANCHOR_SIM_FAULT_SEED")); err != nil {
+		return err
+	}
 
 	if err := setInt64(&cfg.Chaos.Seed, "ANCHOR_CHAOS_SEED", getenv("ANCHOR_CHAOS_SEED")); err != nil {
 		return err
@@ -184,5 +190,17 @@ func setBool(dst *bool, name, val string) error {
 		return fmt.Errorf("invalid %s=%q: %w", name, val, err)
 	}
 	*dst = b
+	return nil
+}
+
+func setFloat64(dst *float64, name, val string) error {
+	if val == "" {
+		return nil
+	}
+	f, err := strconv.ParseFloat(val, 64)
+	if err != nil {
+		return fmt.Errorf("invalid %s=%q: %w", name, val, err)
+	}
+	*dst = f
 	return nil
 }

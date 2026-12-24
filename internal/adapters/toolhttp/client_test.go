@@ -44,4 +44,14 @@ func TestToolHTTPClientRoundTrip(t *testing.T) {
 	if stats.TotalEffects != 1 || stats.DuplicateEffects != 0 {
 		t.Fatalf("unexpected ledger stats: %+v", stats)
 	}
+
+	queried, found, err := client.Query(context.Background(), "terraform-deploy", "run-1:3:deploy")
+	if err != nil || !found || len(queried.Output) == 0 {
+		t.Fatalf("expected Query to find applied effect, got found=%v err=%v", found, err)
+	}
+
+	_, missing, err := client.Query(context.Background(), "terraform-deploy", "run-1:99:missing")
+	if err != nil || missing {
+		t.Fatalf("expected Query for unknown key to return found=false, got found=%v err=%v", missing, err)
+	}
 }

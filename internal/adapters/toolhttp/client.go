@@ -70,3 +70,33 @@ func (c *Client) Invoke(ctx context.Context, call ports.ToolCall) (ports.ToolRes
 	}
 	return ports.ToolResult{Output: json.RawMessage(raw)}, nil
 }
+
+// Query checks GET {baseURL}/v1/tools/{toolName}/effects/{idempotencyKey} to determine
+// whether a Queryable tool call already succeeded before a worker crash (D5).
+func (c *Client) Query(ctx context.Context, toolName, idempotencyKey string) (ports.ToolResult, bool, error) {
+	endpoint := c.baseURL + "/v1/tools/" + url.PathEscape(toolName) + "/effects/" + url.PathEscape(idempotencyKey)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return ports.ToolResult{}, false, fmt.Errorf("build tool query request: %w", err)
+	}
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return ports.ToolResult{}, false, fmt.Errorf("send tool query request: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return ports.ToolResult{}, false, nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return ports.ToolResult{}, false, fmt.Errorf("tool query %s status %d: %s", toolName, resp.StatusCode, strings.TrimSpace(string(errBody)))
+	}
+
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return ports.ToolResult{}, false, fmt.Errorf("read tool query response: %w", err)
+	}
+	return ports.ToolResult{Output: json.RawMessage(raw)}, true, nil
+}
