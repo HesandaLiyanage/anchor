@@ -33,6 +33,11 @@ func (c Config) Validate() error {
 	if c.Worker.ID == "" {
 		errs = append(errs, errors.New("worker.id must not be empty"))
 	}
+	switch c.Worker.Mode {
+	case "", "naive", "checkpoint", "anchor-unfenced", "anchor":
+	default:
+		errs = append(errs, fmt.Errorf("worker.mode must be naive|checkpoint|anchor-unfenced|anchor, got %q", c.Worker.Mode))
+	}
 	if c.Worker.Concurrency <= 0 {
 		errs = append(errs, fmt.Errorf("worker.concurrency must be > 0, got %d", c.Worker.Concurrency))
 	}

@@ -135,6 +135,11 @@ func (s *Store) CompleteRun(ctx context.Context, id domain.RunID, fencingToken i
 	if len(output) == 0 {
 		output = json.RawMessage(`{}`)
 	}
+	if s.disableFencing {
+		const q = `UPDATE runs SET status = $2, output = $3, lease_owner = '', lease_expires_at = NULL, updated_at = now(), completed_at = now() WHERE id = $1`
+		_, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusCompleted), []byte(output))
+		return err
+	}
 	const q = `
 		UPDATE runs
 		SET status = $2,

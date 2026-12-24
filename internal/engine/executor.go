@@ -23,10 +23,11 @@ type Executor struct {
 	tools      ports.ToolInvoker
 	failpoints ports.Failpoints
 	retry      RetryPolicy
+	policy     ExecutionPolicy
 	logger     *slog.Logger
 }
 
-// NewExecutor constructs an Executor wired with all required ports.
+// NewExecutor constructs an Executor wired with all required ports (defaults to ModeAnchor).
 func NewExecutor(
 	registry *Registry,
 	runs ports.RunStore,
@@ -38,6 +39,7 @@ func NewExecutor(
 	if logger == nil {
 		logger = slog.Default()
 	}
+	policy, _ := PolicyForMode(string(ModeAnchor))
 	return &Executor{
 		registry:   registry,
 		runs:       runs,
@@ -46,8 +48,15 @@ func NewExecutor(
 		tools:      tools,
 		failpoints: ports.NoopFailpoints{},
 		retry:      DefaultRetryPolicy(),
+		policy:     policy,
 		logger:     logger,
 	}
+}
+
+// WithPolicy sets the ExecutionPolicy ablation mode (D14).
+func (e *Executor) WithPolicy(policy ExecutionPolicy) *Executor {
+	e.policy = policy
+	return e
 }
 
 // WithSignals attaches a SignalStore for durable AwaitSignal steps (D9).
@@ -81,12 +90,18 @@ func (e *Executor) Execute(ctx context.Context, run domain.Run) error {
 		return err
 	}
 
-	entries, err := e.journal.ListJournalEntries(ctx, run.ID)
-	if err != nil {
-		return fmt.Errorf("load journal for run %s: %w", run.ID, err)
+	var cursor *ReplayCursor
+	if e.policy.Replay {
+		entries, err := e.journal.ListJournalEntries(ctx, run.ID)
+		if err != nil {
+			return fmt.Errorf("load journal for run %s: %w", run.ID, err)
+		}
+		cursor = NewReplayCursor(entries)
+	} else {
+		cursor = NewReplayCursor(nil)
 	}
 
-	stepCtx := newStepContext(ctx, run, e.journal, e.signals, e.llm, e.tools, NewReplayCursor(entries), e.failpoints, e.retry)
+	stepCtx := newStepContext(ctx, run, e.journal, e.signals, e.llm, e.tools, cursor, e.failpoints, e.retry, e.policy)
 	output, suspended, err := runWithRecover(handler, stepCtx, run.Input)
 	if suspended != nil {
 		if suspErr := e.runs.SuspendRun(ctx, run.ID, run.FencingToken, suspended.wakeAt); suspErr != nil {

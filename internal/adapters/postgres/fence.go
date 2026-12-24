@@ -29,16 +29,18 @@ func (s *Store) withFencedTx(
 		_ = tx.Rollback(ctx)
 	}()
 
-	var currentToken int64
-	err = tx.QueryRow(ctx, `SELECT fencing_token FROM runs WHERE id = $1 FOR SHARE`, string(runID)).Scan(&currentToken)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("fenced tx run %s: %w", runID, domain.ErrNotFound)
-	}
-	if err != nil {
-		return fmt.Errorf("lock run %s FOR SHARE: %w", runID, err)
-	}
-	if currentToken != expectedToken {
-		return fmt.Errorf("run %s expected token %d, current %d: %w", runID, expectedToken, currentToken, domain.ErrFenced)
+	if !s.disableFencing {
+		var currentToken int64
+		err = tx.QueryRow(ctx, `SELECT fencing_token FROM runs WHERE id = $1 FOR SHARE`, string(runID)).Scan(&currentToken)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("fenced tx run %s: %w", runID, domain.ErrNotFound)
+		}
+		if err != nil {
+			return fmt.Errorf("lock run %s FOR SHARE: %w", runID, err)
+		}
+		if currentToken != expectedToken {
+			return fmt.Errorf("run %s expected token %d, current %d: %w", runID, expectedToken, currentToken, domain.ErrFenced)
+		}
 	}
 
 	if err := fn(tx); err != nil {

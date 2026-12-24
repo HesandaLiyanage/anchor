@@ -11,7 +11,8 @@ import (
 
 // Store implements Anchor's persistence ports backed by PostgreSQL.
 type Store struct {
-	pool *pgxpool.Pool
+	pool           *pgxpool.Pool
+	disableFencing bool
 }
 
 // NewPool creates and pings a pgx connection pool from DatabaseConfig.
@@ -40,9 +41,15 @@ func NewPool(ctx context.Context, cfg config.DatabaseConfig) (*pgxpool.Pool, err
 	return pool, nil
 }
 
-// NewStore wraps an existing pgxpool.Pool in a Store.
+// NewStore wraps an existing pgxpool.Pool in a Store with DB fencing enabled.
 func NewStore(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
+}
+
+// WithFencingDisabled disables DB fencing checks for ablation baselines (D14).
+func (s *Store) WithFencingDisabled() *Store {
+	s.disableFencing = true
+	return s
 }
 
 // Ping verifies database connectivity.
