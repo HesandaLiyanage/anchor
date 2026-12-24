@@ -1,6 +1,6 @@
 database:
   dsn: "postgres://anchor:anchor_dev_password@localhost:5432/anchor?sslmode=disable"
-  max_conns: 40
+  max_conns: 50
 
 server:
   addr: ":8080"
@@ -13,7 +13,7 @@ worker:
   mode: "anchor"
   concurrency: 16
   poll_interval: "25ms"
-  claim_batch_size: 8
+  claim_batch_size: 16
   lease_ttl: "600ms"
   drain_timeout: "5s"
 
@@ -29,7 +29,7 @@ sim:
   fakellm_addr: ":8081"
   fakellm_fixtures: "configs/fakellm-fixtures.json"
   effects_addr: ":8082"
-  effects_delay: "10ms"
+  effects_delay: "5ms"
   enforce_fencing: true
   lost_response_rate: 0.10
   fault_seed: 42
@@ -38,9 +38,9 @@ chaos:
   seed: 42
   num_runs: 5000
   worker_count: 6
-  kill_interval: "180ms"
+  kill_interval: "150ms"
   freeze_duration: "900ms"
-  drain_timeout: "90s"
+  drain_timeout: "180s"
   server_url: "http://localhost:8080"
   fakellm_url: "http://localhost:8081"
   effects_url: "http://localhost:8082"
