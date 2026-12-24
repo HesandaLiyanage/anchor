@@ -67,6 +67,16 @@
   - `POST /v1/runs/{id}/signals/{name}` endpoint + `client.DeliverSignal` + `provision-approval@v1` agent.
   - E2E: `TestApprovalAfterWorkerCrashAndDuplicateSignal` (0 duplicates, 0 re-spent tokens) and `TestApprovalSignalTimeoutWakesViaDBTimer`.
 
+### S7 — Production Hardening
+- **Status:** Complete
+- **What landed:**
+  - Migration `000004_idempotency_key`: unique partial index on `runs.idempotency_key` so duplicate `POST /v1/runs` with the same `Idempotency-Key` header returns the existing run.
+  - Cursor pagination (`?after_seq=&limit=`, `next_cursor`) on `GET /v1/runs/{id}/journal`.
+  - HTTP middleware: `X-Request-ID`, `http.MaxBytesReader` body size limits, constant-time Bearer token auth (`ANCHOR_SERVER_AUTH_TOKEN`), and Prometheus `/metrics` (`internal/observability/metrics.go`).
+  - `/readyz` readiness probe checking PostgreSQL connectivity.
+  - Multi-stage distroless `Dockerfile`, full-stack `docker-compose.yml`, and `govulncheck` CI job.
+  - E2E (`hardening_test.go`): verifies 401 auth rejection, idempotent run creation, journal cursor pagination, `/readyz`, and `/metrics`.
+
 ## Scoreboard History
 
 | Slice | Runs | Completed | Lost Runs | Duplicates | Tokens Re-spent | Fenced Rejections | Faults Injected | Notes |
@@ -79,4 +89,4 @@
 | S5 | 40 | **40** | **0** | **0** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT` + 15% lost-response): **0 duplicates**, **0 lost**, **0 re-spent tokens** |
 
 ## Next Up
-- **S7 — Production Hardening:** HTTP middleware (optional bearer auth, body size limits, request ID), `Idempotency-Key` on `POST /v1/runs`, cursor pagination for journal, Prometheus `/metrics`, `/readyz`, multi-stage distroless `Dockerfile`, and `govulncheck` in CI.
+- **S8 — Full Chaos & Fair Baselines:** `ExecutionPolicy` (`--mode` = `naive` / `checkpoint` / `anchor-unfenced` / `anchor`) running the exact same binary, workload, seed, and faults (`D14`), recovery latency p50/p99, JSON + markdown comparison report, and CI `chaos-smoke` job.

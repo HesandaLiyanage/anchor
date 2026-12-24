@@ -38,6 +38,7 @@ type HarnessOptions struct {
 	WorkerCount      int
 	EffectsDelay     time.Duration
 	LostResponseRate float64
+	AuthToken        string
 }
 
 // Harness manages a real end-to-end Anchor stack running as separate OS processes.
@@ -109,6 +110,7 @@ func StartHarnessWithOptions(t *testing.T, opts HarnessOptions) *Harness {
 		"ANCHOR_SIM_EFFECTS_DELAY="+opts.EffectsDelay.String(),
 		fmt.Sprintf("ANCHOR_SIM_LOST_RESPONSE_RATE=%g", opts.LostResponseRate),
 		fmt.Sprintf("ANCHOR_SERVER_ADDR=127.0.0.1:%d", serverPort),
+		"ANCHOR_SERVER_AUTH_TOKEN="+opts.AuthToken,
 		"ANCHOR_LLM_BASE_URL="+fakellmURL,
 		"ANCHOR_TOOLS_BASE_URL="+effectsURL,
 		"ANCHOR_WORKER_POLL_INTERVAL=50ms",

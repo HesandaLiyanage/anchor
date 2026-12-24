@@ -12,3 +12,49 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+
+  fakellm:
+    build: .
+    entrypoint: ["/usr/local/bin/anchor-fakellm"]
+    environment:
+      ANCHOR_SIM_FAKELLM_ADDR: ":8081"
+      ANCHOR_SIM_FAKELLM_FIXTURES: "/app/configs/fakellm-fixtures.json"
+    ports:
+      - "8081:8081"
+
+  effects:
+    build: .
+    entrypoint: ["/usr/local/bin/anchor-effects"]
+    environment:
+      ANCHOR_SIM_EFFECTS_ADDR: ":8082"
+      ANCHOR_SIM_ENFORCE_FENCING: "true"
+    ports:
+      - "8082:8082"
+
+  server:
+    build: .
+    entrypoint: ["/usr/local/bin/anchor-server"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ANCHOR_DB_DSN: "postgres://anchor:anchor_dev_password@postgres:5432/anchor?sslmode=disable"
+      ANCHOR_SERVER_ADDR: ":8080"
+    ports:
+      - "8080:8080"
+
+  worker:
+    build: .
+    entrypoint: ["/usr/local/bin/anchor-worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      fakellm:
+        condition: service_started
+      effects:
+        condition: service_started
+    environment:
+      ANCHOR_DB_DSN: "postgres://anchor:anchor_dev_password@postgres:5432/anchor?sslmode=disable"
+      ANCHOR_LLM_BASE_URL: "http://fakellm:8081"
+      ANCHOR_TOOLS_BASE_URL: "http://effects:8082"
+      ANCHOR_WORKER_ID: "compose-worker-1"
