@@ -64,7 +64,7 @@ flowchart LR
 | `cmd/` | Composition roots | `anchor-server`, `anchor-worker`, `anchor-fakellm`, `anchor-effects`, `anchor-chaos` |
 | `examples/provision/` | Example | Provisr-style `plan → price → await approval → deploy → email` agent using only the public SDK |
 
-See [docs/hld.md](docs/hld.md) for the High-Level Design (`D1`–`D14`) and [docs/interview-qa.md](docs/interview-qa.md) for deep technical Q&A.
+See [docs/hld.md](docs/hld.md) for the High-Level Design and design decisions (`D1`–`D14`).
 
 ---
 
