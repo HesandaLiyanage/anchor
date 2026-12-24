@@ -119,11 +119,14 @@ func TestZombieWorkerFencedEndToEnd(t *testing.T) {
 	}
 	time.Sleep(500 * time.Millisecond)
 
-	// Zombie MUST NOT apply any side effect after waking up (fenced by DB D1 and/or resource D6).
+	// Zombie MUST NOT apply any side effect after waking up AND overall duplicates MUST be 0 (D1 + D5 + D6).
 	fxAfterWake := h.GetEffectsStats(t)
 	t.Logf("zombie E2E effects before_wake=%+v after_wake=%+v", fxBeforeWake, fxAfterWake)
 	if fxAfterWake.TotalEffects != fxBeforeWake.TotalEffects {
 		t.Fatalf("zombie worker applied %d stale effect(s) after wakeup: before=%+v after=%+v",
 			fxAfterWake.TotalEffects-fxBeforeWake.TotalEffects, fxBeforeWake, fxAfterWake)
+	}
+	if fxAfterWake.DuplicateEffects != 0 {
+		t.Fatalf("expected 0 duplicate effects under zombie freeze + S5 protocol, got %+v", fxAfterWake)
 	}
 }

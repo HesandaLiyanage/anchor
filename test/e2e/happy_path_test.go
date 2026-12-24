@@ -70,13 +70,19 @@ func TestHappyPathEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListJournal: %v", err)
 	}
-	if len(entries) != len(fx.ExpectedSteps) {
-		t.Fatalf("expected %d journal entries, got %d", len(fx.ExpectedSteps), len(entries))
+	var results []apiv1.JournalEntryView
+	for _, e := range entries {
+		if e.Status == "result" {
+			results = append(results, e)
+		}
+	}
+	if len(results) != len(fx.ExpectedSteps) {
+		t.Fatalf("expected %d result journal entries, got %d (total=%d)", len(fx.ExpectedSteps), len(results), len(entries))
 	}
 	for i, wantStep := range fx.ExpectedSteps {
-		if entries[i].Seq != i+1 || entries[i].StepName != wantStep {
+		if results[i].Seq != i+1 || results[i].StepName != wantStep {
 			t.Fatalf("journal[%d]: got seq=%d step=%q, want seq=%d step=%q",
-				i, entries[i].Seq, entries[i].StepName, i+1, wantStep)
+				i, results[i].Seq, results[i].StepName, i+1, wantStep)
 		}
 	}
 

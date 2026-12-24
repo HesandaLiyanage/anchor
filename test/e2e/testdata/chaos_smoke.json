@@ -6,8 +6,9 @@
   "lease_ttl": "600ms",
   "kill_interval": "80ms",
   "freeze_duration": "900ms",
-  "drain_timeout": "8s",
+  "drain_timeout": "10s",
   "effects_delay": "80ms",
+  "lost_response_rate": 0.15,
   "agent_name": "provision",
   "agent_version": "v1"
 }
