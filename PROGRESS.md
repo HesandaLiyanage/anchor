@@ -40,14 +40,24 @@
   - `agent_version` claim filtering (`D11`) in `ClaimRuns` + `Registry.RegisteredKeys`.
   - E2E crash takeover now asserts `0` re-spent LLM tokens on recovery.
 
+### S4 — Fencing End-to-End
+- **Status:** Complete
+- **What landed:**
+  - `internal/adapters/postgres/fence.go`: atomic `SELECT fencing_token FROM runs WHERE id = $1 FOR SHARE` + token verification + write inside one tx (`D1`), plus fenced `CompleteRun`/`FailRun`/`MarkNeedsAttention`.
+  - `fence_test.go`: 200-iteration concurrent `ClaimRuns` vs stale `AppendJournalEntry` race test (`fenced=199, pre_claim=1`, 0 stale commits).
+  - `internal/sim/effects/fencing.go`: monotonic `FenceGuard` per `run_id` (`D6`), returning HTTP 412 + incrementing `fenced_rejections`, toggleable via `ANCHOR_SIM_ENFORCE_FENCING`.
+  - `internal/chaos`: `SIGSTOP`/`SIGCONT` zombie freeze faults (`freeze_duration > lease_ttl`).
+  - `test/e2e/zombie_worker_test.go`: freezes worker 1 with `SIGSTOP`, lets worker 2 take over and complete, wakes worker 1 with `SIGCONT`, and verifies 0 stale effects after wakeup.
+
 ## Scoreboard History
 
 | Slice | Runs | Completed | Lost Runs | Duplicates | Tokens Re-spent | Fenced Rejections | Faults Injected | Notes |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | S0 | — | — | — | — | — | — | — | Walking skeleton; chaos scoreboard landed in S1 |
-| S1 | 40 | 12 | **28** | 0 | 0 | 0 | 25 | Seed 42 (`chaos_smoke.json`): killed runs stay stuck `RUNNING` (no leases yet) |
-| S2 | 40 | **40** | **0** | **68** | **42,000** | 0 | 40 | Seed 42: leases drive lost → 0; takeover restarts from step 1 (no replay yet) |
-| S3 | 40 | **40** | **0** | **1** | **0** | 0 | 36 | Seed 42: replay drives re-spent tokens → 0; 1 crash-window duplicate remains (S5 target) |
+| S1 | 40 | 12 | **28** | 0 | 0 | 0 | 25 | Seed 42 (`SIGKILL` only): killed runs stay stuck `RUNNING` (no leases yet) |
+| S2 | 40 | **40** | **0** | **68** | **42,000** | 0 | 40 | Seed 42 (`SIGKILL` only): leases drive lost → 0; takeover restarts from step 1 |
+| S3 | 40 | **40** | **0** | **1** | **0** | 0 | 36 | Seed 42 (`SIGKILL` only): replay drives re-spent tokens → 0; 1 crash-window dup |
+| S4 | 40 | **40** | **0** | **21** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT`): zombies fenced; 21 in-flight crash-window dups (S5 target) |
 
 ## Next Up
-- **S4 — Fencing End-to-End:** `SELECT ... FOR SHARE` atomic fenced writes (`D1`), `Fencing-Token` enforcement at `anchor-effects` (`D6`), `SIGSTOP`/`SIGCONT` zombie fault in chaos, looped claim-vs-stale-write race test (200 iters), and `zombie_worker_fenced` E2E.
+- **S5 — Intent → Call → Result Protocol & Crash Recovery:** Two-phase journaled intents (`D5`), `Queryable`/`Idempotent`/`Unsafe` recovery rules, `anchor-effects` `Query` + idempotency + lost-response fault, retry policy, config-driven failpoints, and 4×3 failpoint matrix E2E (`duplicates → 0`).

@@ -61,17 +61,18 @@ type SimConfig struct {
 
 // ChaosConfig configures the process-level chaos harness.
 type ChaosConfig struct {
-	Seed         int64         `yaml:"seed"`
-	NumRuns      int           `yaml:"num_runs"`
-	WorkerCount  int           `yaml:"worker_count"`
-	KillInterval time.Duration `yaml:"kill_interval"`
-	DrainTimeout time.Duration `yaml:"drain_timeout"`
-	ServerURL    string        `yaml:"server_url"`
-	FakeLLMURL   string        `yaml:"fakellm_url"`
-	EffectsURL   string        `yaml:"effects_url"`
-	WorkerBin    string        `yaml:"worker_bin"`
-	AgentName    string        `yaml:"agent_name"`
-	AgentVersion string        `yaml:"agent_version"`
+	Seed           int64         `yaml:"seed"`
+	NumRuns        int           `yaml:"num_runs"`
+	WorkerCount    int           `yaml:"worker_count"`
+	KillInterval   time.Duration `yaml:"kill_interval"`
+	FreezeDuration time.Duration `yaml:"freeze_duration"`
+	DrainTimeout   time.Duration `yaml:"drain_timeout"`
+	ServerURL      string        `yaml:"server_url"`
+	FakeLLMURL     string        `yaml:"fakellm_url"`
+	EffectsURL     string        `yaml:"effects_url"`
+	WorkerBin      string        `yaml:"worker_bin"`
+	AgentName      string        `yaml:"agent_name"`
+	AgentVersion   string        `yaml:"agent_version"`
 }
 
 // Default returns the single source of truth for all default values.
@@ -111,17 +112,18 @@ func Default() Config {
 			EnforceFencing:  true,
 		},
 		Chaos: ChaosConfig{
-			Seed:         42,
-			NumRuns:      100,
-			WorkerCount:  4,
-			KillInterval: 250 * time.Millisecond,
-			DrainTimeout: 15 * time.Second,
-			ServerURL:    "http://localhost:8080",
-			FakeLLMURL:   "http://localhost:8081",
-			EffectsURL:   "http://localhost:8082",
-			WorkerBin:    "./bin/anchor-worker",
-			AgentName:    "provision",
-			AgentVersion: "v1",
+			Seed:           42,
+			NumRuns:        100,
+			WorkerCount:    4,
+			KillInterval:   250 * time.Millisecond,
+			FreezeDuration: 900 * time.Millisecond,
+			DrainTimeout:   15 * time.Second,
+			ServerURL:      "http://localhost:8080",
+			FakeLLMURL:     "http://localhost:8081",
+			EffectsURL:     "http://localhost:8082",
+			WorkerBin:      "./bin/anchor-worker",
+			AgentName:      "provision",
+			AgentVersion:   "v1",
 		},
 	}
 }

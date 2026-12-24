@@ -69,7 +69,7 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 	}
 	defer r.supervisor.Stop()
 
-	sched := GenerateSchedule(r.cfg.Seed, r.cfg.WorkerCount, r.cfg.KillInterval, max(r.cfg.NumRuns, 20))
+	sched := GenerateSchedule(r.cfg.Seed, r.cfg.WorkerCount, r.cfg.KillInterval, r.cfg.FreezeDuration, max(r.cfg.NumRuns, 20))
 
 	faultCtx, cancelFaults := context.WithCancel(ctx)
 	var faultsInjected atomic.Int64

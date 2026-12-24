@@ -105,6 +105,9 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	if err := setDuration(&cfg.Chaos.KillInterval, "ANCHOR_CHAOS_KILL_INTERVAL", getenv("ANCHOR_CHAOS_KILL_INTERVAL")); err != nil {
 		return err
 	}
+	if err := setDuration(&cfg.Chaos.FreezeDuration, "ANCHOR_CHAOS_FREEZE_DURATION", getenv("ANCHOR_CHAOS_FREEZE_DURATION")); err != nil {
+		return err
+	}
 	if err := setDuration(&cfg.Chaos.DrainTimeout, "ANCHOR_CHAOS_DRAIN_TIMEOUT", getenv("ANCHOR_CHAOS_DRAIN_TIMEOUT")); err != nil {
 		return err
 	}

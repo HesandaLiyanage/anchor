@@ -1,0 +1,11 @@
+{
+  "agent_name": "provision",
+  "agent_version": "v1",
+  "input": {
+    "team": "zombie",
+    "environment": "staging",
+    "owner_email": "zombie@example.com"
+  },
+  "effects_delay": "180ms",
+  "lease_ttl": "400ms"
+}

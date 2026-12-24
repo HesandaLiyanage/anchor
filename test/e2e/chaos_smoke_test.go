@@ -17,6 +17,7 @@ type chaosSmokeFixture struct {
 	WorkerConcurrency int    `json:"worker_concurrency"`
 	LeaseTTL          string `json:"lease_ttl"`
 	KillInterval      string `json:"kill_interval"`
+	FreezeDuration    string `json:"freeze_duration"`
 	DrainTimeout      string `json:"drain_timeout"`
 	EffectsDelay      string `json:"effects_delay"`
 	AgentName         string `json:"agent_name"`
@@ -68,6 +69,7 @@ func TestChaosSmokeRunsAndReports(t *testing.T) {
 		fmt.Sprintf("ANCHOR_WORKER_CONCURRENCY=%d", fx.WorkerConcurrency),
 		"ANCHOR_WORKER_LEASE_TTL="+fx.LeaseTTL,
 		"ANCHOR_CHAOS_KILL_INTERVAL="+fx.KillInterval,
+		"ANCHOR_CHAOS_FREEZE_DURATION="+fx.FreezeDuration,
 		"ANCHOR_CHAOS_DRAIN_TIMEOUT="+fx.DrainTimeout,
 		"ANCHOR_CHAOS_SERVER_URL="+h.ServerURL,
 		"ANCHOR_CHAOS_FAKELLM_URL="+h.FakeLLMURL,

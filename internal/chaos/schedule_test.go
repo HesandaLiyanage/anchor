@@ -8,8 +8,8 @@ import (
 )
 
 func TestGenerateScheduleIsDeterministic(t *testing.T) {
-	s1 := chaos.GenerateSchedule(42, 4, 200*time.Millisecond, 10)
-	s2 := chaos.GenerateSchedule(42, 4, 200*time.Millisecond, 10)
+	s1 := chaos.GenerateSchedule(42, 4, 200*time.Millisecond, 900*time.Millisecond, 10)
+	s2 := chaos.GenerateSchedule(42, 4, 200*time.Millisecond, 900*time.Millisecond, 10)
 
 	if len(s1.Events) != 10 || len(s2.Events) != 10 {
 		t.Fatalf("expected 10 events, got %d and %d", len(s1.Events), len(s2.Events))
