@@ -28,7 +28,11 @@ func (s *Store) ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Du
 		WITH candidate AS (
 			SELECT id
 			FROM runs
-			WHERE (status = $1 OR (status = $2 AND lease_expires_at < now()))
+			WHERE (
+				status = $1
+				OR (status = $2 AND lease_expires_at < now())
+				OR (status = $7 AND wake_at IS NOT NULL AND wake_at <= now())
+			)
 			  AND (cardinality($6::text[]) = 0 OR (agent_name || '@' || agent_version) = ANY($6::text[]))
 			ORDER BY created_at ASC
 			FOR UPDATE SKIP LOCKED
@@ -38,6 +42,7 @@ func (s *Store) ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Du
 		SET status = $2,
 		    lease_owner = $4,
 		    lease_expires_at = now() + ($5 * interval '1 millisecond'),
+		    wake_at = NULL,
 		    fencing_token = r.fencing_token + 1,
 		    attempt = r.attempt + 1,
 		    updated_at = now()
@@ -55,6 +60,7 @@ func (s *Store) ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Du
 		workerID,
 		ttlMillis,
 		agentKeys,
+		string(domain.RunStatusWaiting),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("claim runs: %w", err)

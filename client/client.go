@@ -125,6 +125,32 @@ func (c *Client) ListJournal(ctx context.Context, runID string) ([]apiv1.Journal
 	return out.Entries, nil
 }
 
+// DeliverSignal sends an external signal/approval via POST /v1/runs/{id}/signals/{name}.
+func (c *Client) DeliverSignal(ctx context.Context, runID, signalName string, payload json.RawMessage) error {
+	body, err := json.Marshal(apiv1.DeliverSignalRequest{Payload: payload})
+	if err != nil {
+		return fmt.Errorf("marshal signal request: %w", err)
+	}
+
+	endpoint := c.baseURL + "/v1/runs/" + url.PathEscape(runID) + "/signals/" + url.PathEscape(signalName)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusAccepted && resp.StatusCode != http.StatusOK {
+		return decodeAPIError(resp)
+	}
+	return nil
+}
+
 func decodeAPIError(resp *http.Response) error {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 	var apiErr apiv1.ErrorResponse

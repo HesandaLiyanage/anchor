@@ -7,7 +7,7 @@ import (
 )
 
 // NewRouter builds the HTTP router for the Anchor /v1 API.
-func NewRouter(runSvc *service.RunService) http.Handler {
+func NewRouter(runSvc *service.RunService, sigSvc *service.SignalService) http.Handler {
 	mux := http.NewServeMux()
 	h := &runsHandler{svc: runSvc}
 
@@ -18,6 +18,11 @@ func NewRouter(runSvc *service.RunService) http.Handler {
 	mux.HandleFunc("POST /v1/runs", h.createRun)
 	mux.HandleFunc("GET /v1/runs/{id}", h.getRun)
 	mux.HandleFunc("GET /v1/runs/{id}/journal", h.listJournal)
+
+	if sigSvc != nil {
+		sh := &signalsHandler{svc: sigSvc}
+		mux.HandleFunc("POST /v1/runs/{id}/signals/{name}", sh.deliverSignal)
+	}
 
 	return mux
 }

@@ -46,7 +46,8 @@ func main() {
 
 	store := postgres.NewStore(pool)
 	runSvc := service.NewRunService(store, store, sysclock.UUIDGen{})
-	router := httptransport.NewRouter(runSvc)
+	sigSvc := service.NewSignalService(store)
+	router := httptransport.NewRouter(runSvc, sigSvc)
 
 	srv := &http.Server{
 		Addr:         cfg.Server.Addr,

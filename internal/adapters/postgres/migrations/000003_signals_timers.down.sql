@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS signals;
+DROP INDEX IF EXISTS idx_runs_waiting_wake;
+ALTER TABLE runs DROP COLUMN IF EXISTS wake_at;

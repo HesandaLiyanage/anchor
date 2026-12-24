@@ -58,6 +58,15 @@
   - `internal/engine/failpoint_test.go`: 12-case deterministic failpoint matrix (4 crash boundaries × 3 tool modes) all green with 0 duplicates.
   - E2E (`chaos_smoke_test.go`, `zombie_worker_test.go`): hard assertions `RunsLost == 0` and `DuplicateEffects == 0` under `SIGKILL` + `SIGSTOP/CONT` + 15% lost responses.
 
+### S6 — Durable Timers & Approval Signals
+- **Status:** Complete
+- **What landed:**
+  - Migration `000003_signals_timers`: `runs.wake_at` + partial index `idx_runs_waiting_wake` + `signals(run_id, name)` table.
+  - Wake-aware `SKIP LOCKED` claim (`D2`) picking up due `WAITING` timers without a separate sweeper, fenced `SuspendRun`, and atomic `DeliverSignal` (`D9`, duplicate POST is a no-op).
+  - Sentinel-panic suspension (`D4`) in `internal/engine/suspend.go` + user panic capture as `FAILED` + public SDK `anchor.AwaitSignal[T]` and `anchor.Sleep`.
+  - `POST /v1/runs/{id}/signals/{name}` endpoint + `client.DeliverSignal` + `provision-approval@v1` agent.
+  - E2E: `TestApprovalAfterWorkerCrashAndDuplicateSignal` (0 duplicates, 0 re-spent tokens) and `TestApprovalSignalTimeoutWakesViaDBTimer`.
+
 ## Scoreboard History
 
 | Slice | Runs | Completed | Lost Runs | Duplicates | Tokens Re-spent | Fenced Rejections | Faults Injected | Notes |
@@ -70,4 +79,4 @@
 | S5 | 40 | **40** | **0** | **0** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT` + 15% lost-response): **0 duplicates**, **0 lost**, **0 re-spent tokens** |
 
 ## Next Up
-- **S6 — Durable Timers & Approval Signals:** `signals` table, `wake_at`, `WAITING` state, sentinel-panic suspension (`D4`), `AwaitSignal`/`Sleep`, `POST /v1/runs/{id}/signals/{name}` (`D9`), approval step in `examples/provision`, and E2E approval-after-crashes + timeout tests.
+- **S7 — Production Hardening:** HTTP middleware (optional bearer auth, body size limits, request ID), `Idempotency-Key` on `POST /v1/runs`, cursor pagination for journal, Prometheus `/metrics`, `/readyz`, multi-stage distroless `Dockerfile`, and `govulncheck` in CI.
