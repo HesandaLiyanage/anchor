@@ -5,6 +5,7 @@
   "worker_concurrency": 4,
   "lease_ttl": "600ms",
   "kill_interval": "80ms",
+  "freeze_duration": "900ms",
   "drain_timeout": "8s",
   "effects_delay": "80ms",
   "agent_name": "provision",

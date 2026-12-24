@@ -89,6 +89,9 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	if err := setDuration(&cfg.Sim.EffectsDelay, "ANCHOR_SIM_EFFECTS_DELAY", getenv("ANCHOR_SIM_EFFECTS_DELAY")); err != nil {
 		return err
 	}
+	if err := setBool(&cfg.Sim.EnforceFencing, "ANCHOR_SIM_ENFORCE_FENCING", getenv("ANCHOR_SIM_ENFORCE_FENCING")); err != nil {
+		return err
+	}
 
 	if err := setInt64(&cfg.Chaos.Seed, "ANCHOR_CHAOS_SEED", getenv("ANCHOR_CHAOS_SEED")); err != nil {
 		return err
@@ -100,6 +103,9 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 		return err
 	}
 	if err := setDuration(&cfg.Chaos.KillInterval, "ANCHOR_CHAOS_KILL_INTERVAL", getenv("ANCHOR_CHAOS_KILL_INTERVAL")); err != nil {
+		return err
+	}
+	if err := setDuration(&cfg.Chaos.FreezeDuration, "ANCHOR_CHAOS_FREEZE_DURATION", getenv("ANCHOR_CHAOS_FREEZE_DURATION")); err != nil {
 		return err
 	}
 	if err := setDuration(&cfg.Chaos.DrainTimeout, "ANCHOR_CHAOS_DRAIN_TIMEOUT", getenv("ANCHOR_CHAOS_DRAIN_TIMEOUT")); err != nil {
@@ -166,5 +172,17 @@ func setDuration(dst *time.Duration, name, val string) error {
 		return fmt.Errorf("invalid %s=%q: %w", name, val, err)
 	}
 	*dst = d
+	return nil
+}
+
+func setBool(dst *bool, name, val string) error {
+	if val == "" {
+		return nil
+	}
+	b, err := strconv.ParseBool(val)
+	if err != nil {
+		return fmt.Errorf("invalid %s=%q: %w", name, val, err)
+	}
+	*dst = b
 	return nil
 }

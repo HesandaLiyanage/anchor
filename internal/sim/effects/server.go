@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	toolproto "github.com/HesandaLiyanage/anchor/api/toolproto/v1"
@@ -11,7 +12,8 @@ import (
 
 // Options configures optional simulated behavior on the effects server.
 type Options struct {
-	Delay time.Duration
+	Delay          time.Duration
+	EnforceFencing bool
 }
 
 // ToolResponse is the wire payload returned by POST /v1/tools/{tool}.
@@ -25,18 +27,20 @@ type ToolResponse struct {
 // Server is the ground-truth simulated external tool service.
 type Server struct {
 	ledger *Ledger
+	fence  *FenceGuard
 	opts   Options
 	mux    *http.ServeMux
 }
 
 // NewServer constructs an effects HTTP Server backed by the given Ledger.
 func NewServer(ledger *Ledger, opts ...Options) *Server {
-	var o Options
+	o := Options{EnforceFencing: true}
 	if len(opts) > 0 {
 		o = opts[0]
 	}
 	s := &Server{
 		ledger: ledger,
+		fence:  NewFenceGuard(),
 		opts:   o,
 		mux:    http.NewServeMux(),
 	}
@@ -58,6 +62,22 @@ func (s *Server) handleInvoke(w http.ResponseWriter, r *http.Request) {
 	stepName := r.Header.Get(toolproto.HeaderStepName)
 	idempotencyKey := r.Header.Get(toolproto.HeaderIdempotencyKey)
 
+	var token int64
+	if rawTok := r.Header.Get(toolproto.HeaderFencingToken); rawTok != "" {
+		parsed, err := strconv.ParseInt(rawTok, 10, 64)
+		if err != nil {
+			http.Error(w, "invalid fencing token header", http.StatusBadRequest)
+			return
+		}
+		token = parsed
+	}
+
+	if s.opts.EnforceFencing && !s.fence.CheckAndAdvance(runID, token) {
+		s.ledger.RecordFencedRejection()
+		http.Error(w, "stale fencing token", http.StatusPreconditionFailed)
+		return
+	}
+
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "failed reading body", http.StatusBadRequest)
@@ -73,6 +93,13 @@ func (s *Server) handleInvoke(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		}
+	}
+
+	// Re-check fencing right before applying the side effect (catches zombies woken mid-call).
+	if s.opts.EnforceFencing && !s.fence.CheckAndAdvance(runID, token) {
+		s.ledger.RecordFencedRejection()
+		http.Error(w, "stale fencing token", http.StatusPreconditionFailed)
+		return
 	}
 
 	s.ledger.RecordApplied(runID, stepName)
@@ -93,6 +120,7 @@ func (s *Server) handleStats(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleReset(w http.ResponseWriter, _ *http.Request) {
 	s.ledger.Reset()
+	s.fence.Reset()
 	w.WriteHeader(http.StatusNoContent)
 }
 

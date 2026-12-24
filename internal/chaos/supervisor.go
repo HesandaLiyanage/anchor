@@ -81,7 +81,8 @@ func (s *Supervisor) inject(ev FaultEvent) bool {
 		return false
 	}
 
-	if ev.Kind == FaultKill {
+	switch ev.Kind {
+	case FaultKill:
 		if err := cmd.Process.Signal(syscall.SIGKILL); err != nil {
 			return false
 		}
@@ -94,6 +95,18 @@ func (s *Supervisor) inject(ev FaultEvent) bool {
 			return true
 		}
 		s.workers[ev.WorkerIndex] = replacement
+		return true
+
+	case FaultFreeze:
+		if err := cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+			return false
+		}
+		proc := cmd.Process
+		dur := ev.FreezeDuration
+		go func() {
+			time.Sleep(dur)
+			_ = proc.Signal(syscall.SIGCONT)
+		}()
 		return true
 	}
 	return false
