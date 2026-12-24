@@ -1,4 +1,4 @@
-.PHONY: build test test-unit test-e2e scoreboard lint vet clean compose-up compose-down
+.PHONY: build test test-unit test-e2e bench scoreboard lint vet clean compose-up compose-down
 
 BIN_DIR := ./bin
 
@@ -26,6 +26,9 @@ test-e2e:
 	go test -race -v -count=1 -timeout=5m ./test/e2e/...
 
 test: test-unit test-e2e
+
+bench:
+	go test -run='^$$' -bench=. -benchmem -count=5 ./internal/engine/... ./internal/adapters/postgres/...
 
 compose-up:
 	docker compose up -d
