@@ -13,4 +13,6 @@ var (
 	ErrNonDeterminism = errors.New("non-deterministic replay detected")
 	// ErrConflict indicates a uniqueness or state conflict.
 	ErrConflict = errors.New("conflict")
+	// ErrUnsafeRecovery indicates an unresolved intent on an Unsafe tool requires human intervention (D5).
+	ErrUnsafeRecovery = errors.New("unsafe tool has unresolved intent; manual attention required")
 )

@@ -12,12 +12,14 @@ import (
 
 // Executor runs a single claimed agent run through its durable StepContext.
 type Executor struct {
-	registry *Registry
-	runs     ports.RunStore
-	journal  ports.JournalStore
-	llm      ports.LLM
-	tools    ports.ToolInvoker
-	logger   *slog.Logger
+	registry   *Registry
+	runs       ports.RunStore
+	journal    ports.JournalStore
+	llm        ports.LLM
+	tools      ports.ToolInvoker
+	failpoints ports.Failpoints
+	retry      RetryPolicy
+	logger     *slog.Logger
 }
 
 // NewExecutor constructs an Executor wired with all required ports.
@@ -33,13 +35,23 @@ func NewExecutor(
 		logger = slog.Default()
 	}
 	return &Executor{
-		registry: registry,
-		runs:     runs,
-		journal:  journal,
-		llm:      llm,
-		tools:    tools,
-		logger:   logger,
+		registry:   registry,
+		runs:       runs,
+		journal:    journal,
+		llm:        llm,
+		tools:      tools,
+		failpoints: ports.NoopFailpoints{},
+		retry:      DefaultRetryPolicy(),
+		logger:     logger,
 	}
+}
+
+// WithFailpoints configures deterministic failpoints for protocol boundary testing.
+func (e *Executor) WithFailpoints(fp ports.Failpoints) *Executor {
+	if fp != nil {
+		e.failpoints = fp
+	}
+	return e
 }
 
 // RegisteredAgents returns all "name@version" keys this executor can run (D11).
@@ -64,11 +76,11 @@ func (e *Executor) Execute(ctx context.Context, run domain.Run) error {
 		return fmt.Errorf("load journal for run %s: %w", run.ID, err)
 	}
 
-	stepCtx := newStepContext(ctx, run, e.journal, e.llm, e.tools, NewReplayCursor(entries))
+	stepCtx := newStepContext(ctx, run, e.journal, e.llm, e.tools, NewReplayCursor(entries), e.failpoints, e.retry)
 	output, err := handler(stepCtx, run.Input)
 	if err != nil {
-		if errors.Is(err, domain.ErrNonDeterminism) {
-			e.logger.Warn("non-deterministic replay detected; marking NEEDS_ATTENTION",
+		if errors.Is(err, domain.ErrNonDeterminism) || errors.Is(err, domain.ErrUnsafeRecovery) {
+			e.logger.Warn("run requires manual attention; marking NEEDS_ATTENTION",
 				"run_id", run.ID,
 				"agent", run.AgentName,
 				"fencing_token", run.FencingToken,

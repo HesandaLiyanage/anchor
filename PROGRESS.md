@@ -49,6 +49,15 @@
   - `internal/chaos`: `SIGSTOP`/`SIGCONT` zombie freeze faults (`freeze_duration > lease_ttl`).
   - `test/e2e/zombie_worker_test.go`: freezes worker 1 with `SIGSTOP`, lets worker 2 take over and complete, wakes worker 1 with `SIGCONT`, and verifies 0 stale effects after wakeup.
 
+### S5 — Intent → Call → Result Protocol & Crash Recovery
+- **Status:** Complete
+- **What landed:**
+  - `internal/sim/effects`: `GET /v1/tools/{tool}/effects/{key}` query endpoint, native `idempotent` dedup (`queryable`/`unsafe` intentionally do NOT dedup on POST so Anchor's protocol is genuinely tested), and seeded `LostResponseRate` fault injection.
+  - `internal/adapters/toolhttp`: `Query(ctx, toolName, idempotencyKey)` method.
+  - `internal/engine/sideeffect.go`, `retry.go`: two-phase `INTENT → CALL → RESULT` protocol, full `D5` recovery decision table (`Queryable` → Query first; `Idempotent` → re-call same key; `Unsafe` → `NEEDS_ATTENTION`), bounded backoff+jitter retry policy, and `ports.Failpoints`.
+  - `internal/engine/failpoint_test.go`: 12-case deterministic failpoint matrix (4 crash boundaries × 3 tool modes) all green with 0 duplicates.
+  - E2E (`chaos_smoke_test.go`, `zombie_worker_test.go`): hard assertions `RunsLost == 0` and `DuplicateEffects == 0` under `SIGKILL` + `SIGSTOP/CONT` + 15% lost responses.
+
 ## Scoreboard History
 
 | Slice | Runs | Completed | Lost Runs | Duplicates | Tokens Re-spent | Fenced Rejections | Faults Injected | Notes |
@@ -57,7 +66,8 @@
 | S1 | 40 | 12 | **28** | 0 | 0 | 0 | 25 | Seed 42 (`SIGKILL` only): killed runs stay stuck `RUNNING` (no leases yet) |
 | S2 | 40 | **40** | **0** | **68** | **42,000** | 0 | 40 | Seed 42 (`SIGKILL` only): leases drive lost → 0; takeover restarts from step 1 |
 | S3 | 40 | **40** | **0** | **1** | **0** | 0 | 36 | Seed 42 (`SIGKILL` only): replay drives re-spent tokens → 0; 1 crash-window dup |
-| S4 | 40 | **40** | **0** | **21** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT`): zombies fenced; 21 in-flight crash-window dups (S5 target) |
+| S4 | 40 | **40** | **0** | **21** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT`): zombies fenced; 21 in-flight crash-window dups |
+| S5 | 40 | **40** | **0** | **0** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT` + 15% lost-response): **0 duplicates**, **0 lost**, **0 re-spent tokens** |
 
 ## Next Up
-- **S5 — Intent → Call → Result Protocol & Crash Recovery:** Two-phase journaled intents (`D5`), `Queryable`/`Idempotent`/`Unsafe` recovery rules, `anchor-effects` `Query` + idempotency + lost-response fault, retry policy, config-driven failpoints, and 4×3 failpoint matrix E2E (`duplicates → 0`).
+- **S6 — Durable Timers & Approval Signals:** `signals` table, `wake_at`, `WAITING` state, sentinel-panic suspension (`D4`), `AwaitSignal`/`Sleep`, `POST /v1/runs/{id}/signals/{name}` (`D9`), approval step in `examples/provision`, and E2E approval-after-crashes + timeout tests.

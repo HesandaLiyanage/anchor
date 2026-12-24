@@ -18,10 +18,11 @@ type chaosSmokeFixture struct {
 	LeaseTTL          string `json:"lease_ttl"`
 	KillInterval      string `json:"kill_interval"`
 	FreezeDuration    string `json:"freeze_duration"`
-	DrainTimeout      string `json:"drain_timeout"`
-	EffectsDelay      string `json:"effects_delay"`
-	AgentName         string `json:"agent_name"`
-	AgentVersion      string `json:"agent_version"`
+	DrainTimeout      string  `json:"drain_timeout"`
+	EffectsDelay      string  `json:"effects_delay"`
+	LostResponseRate  float64 `json:"lost_response_rate"`
+	AgentName         string  `json:"agent_name"`
+	AgentVersion      string  `json:"agent_version"`
 }
 
 type chaosReportView struct {
@@ -55,8 +56,9 @@ func TestChaosSmokeRunsAndReports(t *testing.T) {
 
 	// Start stack with 0 pre-launched workers; anchor-chaos supervises its own workers.
 	h := StartHarnessWithOptions(t, HarnessOptions{
-		WorkerCount:  0,
-		EffectsDelay: effectsDelay,
+		WorkerCount:      0,
+		EffectsDelay:     effectsDelay,
+		LostResponseRate: fx.LostResponseRate,
 	})
 
 	reportPath := filepath.Join(t.TempDir(), "report.json")
@@ -101,7 +103,10 @@ func TestChaosSmokeRunsAndReports(t *testing.T) {
 		t.Fatalf("expected faults_injected > 0, got 0")
 	}
 	if rep.RunsLost != 0 {
-		t.Fatalf("expected 0 lost runs after S2 lease takeover, got %d (%+v)", rep.RunsLost, rep)
+		t.Fatalf("expected 0 lost runs, got %d (%+v)", rep.RunsLost, rep)
+	}
+	if rep.DuplicateEffects != 0 {
+		t.Fatalf("expected 0 duplicate side effects under S5 protocol, got %d (%+v)", rep.DuplicateEffects, rep)
 	}
 	if rep.RunsCompleted+rep.RunsFailed+rep.RunsNeedsAttention+rep.RunsLost != rep.RunsTotal {
 		t.Fatalf("run counts do not sum to total: %+v", rep)

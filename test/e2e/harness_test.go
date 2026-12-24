@@ -35,8 +35,9 @@ type EffectsStats struct {
 
 // HarnessOptions tunes the E2E stack for specific scenarios.
 type HarnessOptions struct {
-	WorkerCount  int
-	EffectsDelay time.Duration
+	WorkerCount      int
+	EffectsDelay     time.Duration
+	LostResponseRate float64
 }
 
 // Harness manages a real end-to-end Anchor stack running as separate OS processes.
@@ -106,6 +107,7 @@ func StartHarnessWithOptions(t *testing.T, opts HarnessOptions) *Harness {
 		"ANCHOR_SIM_FAKELLM_FIXTURES="+filepath.Join(repoRoot, "configs", "fakellm-fixtures.json"),
 		fmt.Sprintf("ANCHOR_SIM_EFFECTS_ADDR=127.0.0.1:%d", effectsPort),
 		"ANCHOR_SIM_EFFECTS_DELAY="+opts.EffectsDelay.String(),
+		fmt.Sprintf("ANCHOR_SIM_LOST_RESPONSE_RATE=%g", opts.LostResponseRate),
 		fmt.Sprintf("ANCHOR_SERVER_ADDR=127.0.0.1:%d", serverPort),
 		"ANCHOR_LLM_BASE_URL="+fakellmURL,
 		"ANCHOR_TOOLS_BASE_URL="+effectsURL,

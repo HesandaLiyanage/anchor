@@ -52,11 +52,13 @@ type ToolsConfig struct {
 
 // SimConfig configures simulated external services (fakellm and effects).
 type SimConfig struct {
-	FakeLLMAddr     string        `yaml:"fakellm_addr"`
-	FakeLLMFixtures string        `yaml:"fakellm_fixtures"`
-	EffectsAddr     string        `yaml:"effects_addr"`
-	EffectsDelay    time.Duration `yaml:"effects_delay"`
-	EnforceFencing  bool          `yaml:"enforce_fencing"`
+	FakeLLMAddr      string        `yaml:"fakellm_addr"`
+	FakeLLMFixtures  string        `yaml:"fakellm_fixtures"`
+	EffectsAddr      string        `yaml:"effects_addr"`
+	EffectsDelay     time.Duration `yaml:"effects_delay"`
+	EnforceFencing   bool          `yaml:"enforce_fencing"`
+	LostResponseRate float64       `yaml:"lost_response_rate"`
+	FaultSeed        int64         `yaml:"fault_seed"`
 }
 
 // ChaosConfig configures the process-level chaos harness.
@@ -105,11 +107,13 @@ func Default() Config {
 			Timeout: 15 * time.Second,
 		},
 		Sim: SimConfig{
-			FakeLLMAddr:     ":8081",
-			FakeLLMFixtures: "configs/fakellm-fixtures.json",
-			EffectsAddr:     ":8082",
-			EffectsDelay:    0,
-			EnforceFencing:  true,
+			FakeLLMAddr:      ":8081",
+			FakeLLMFixtures:  "configs/fakellm-fixtures.json",
+			EffectsAddr:      ":8082",
+			EffectsDelay:     0,
+			EnforceFencing:   true,
+			LostResponseRate: 0,
+			FaultSeed:        42,
 		},
 		Chaos: ChaosConfig{
 			Seed:           42,

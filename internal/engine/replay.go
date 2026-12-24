@@ -49,3 +49,19 @@ func (c *ReplayCursor) LookupResult(seq int, kind domain.StepKind, stepName, req
 
 	return entry.Payload, true, nil
 }
+
+// LookupIntent checks whether sequence `seq` has a recorded INTENT entry (indicating a prior
+// attempt started this side effect before crashing). Verifies determinism on the intent too.
+func (c *ReplayCursor) LookupIntent(seq int, kind domain.StepKind, stepName, reqHash string) (domain.JournalEntry, bool, error) {
+	entry, ok := c.intents[seq]
+	if !ok {
+		return domain.JournalEntry{}, false, nil
+	}
+	if entry.Kind != kind || entry.StepName != stepName || (entry.RequestHash != "" && entry.RequestHash != reqHash) {
+		return domain.JournalEntry{}, false, fmt.Errorf(
+			"replay intent mismatch at seq=%d: journal has (kind=%s step=%q hash=%s), agent requested (kind=%s step=%q hash=%s): %w",
+			seq, entry.Kind, entry.StepName, entry.RequestHash, kind, stepName, reqHash, domain.ErrNonDeterminism,
+		)
+	}
+	return entry, true, nil
+}
