@@ -2,34 +2,37 @@
 
 **A durable execution runtime for AI agents in Go.**
 
-Anchor keeps multi-step, side-effecting AI agents running safely across worker crashes (`SIGKILL`), process freezes (`SIGSTOP`/`SIGCONT`), and database disruptions — without losing runs, without re-spending LLM tokens on recovery, and without executing external side effects twice.
+Anchor keeps multi-step, side-effecting AI agents running safely across worker crashes (`SIGKILL`), process freezes (`SIGSTOP`/`SIGCONT`), and lost network responses — without losing runs and without executing external side effects twice.
 
 ---
 
-## Why Anchor?
+## Headline Measured Results
 
-Most AI agents run inside a single in-memory process. When a worker crashes mid-workflow (e.g., `plan → price → await human approval → deploy infrastructure → send email`):
+Verified on GitHub Actions (`ubuntu-latest`, AMD EPYC 7763, 4 vCPUs, 15 GiB RAM, PostgreSQL 16, `seed=42`, [run #51587848922](https://github.com/HesandaLiyanage/anchor/actions/runs/51587848922)):
 
-1. **Restarting from scratch** re-invokes the LLM (wasting tokens and producing non-deterministic plans) and risks repeating side effects.
-2. **Checkpointing after each step** still duplicates side effects whenever a crash occurs *after* the external API succeeds and *before* the checkpoint commits.
-3. **Frozen ("zombie") workers** wake up after a GC pause or network stall, unaware that another worker has already taken over the run, and issue duplicate writes or tool calls.
-
-Anchor solves these with an append-only **PostgreSQL journal**, **deterministic replay** with request-hash verification, a two-phase **intent → call → result** side-effect protocol, and **monotonic fencing tokens** enforced both in PostgreSQL transactions and at external tool boundaries.
+- **5,000-run chaos evaluation** (`SIGKILL`, `SIGSTOP`/`SIGCONT` zombie freezes > lease TTL, 10% lost-response faults):
+  - **`anchor`:** **0 duplicate side effects** across **14,873 unique effects** and **1,323 recovered runs**, **0 lost runs**, **129.5 runs/s**.
+  - **`checkpoint` baseline** (save-after-each-step): **1,155 duplicate side effects (7.84%)**.
+  - **`naive` baseline** (restart on takeover): **1,418 duplicate side effects (9.78%)** and **330,500 re-spent LLM tokens** (vs 0 re-spent tokens for every journaled LLM step in `anchor`).
+- **Go micro & store benchmarks** (Apple M2, 8 cores, 16 GB RAM, Go 1.27.1, PostgreSQL 16 — [results/benchmarks.md](results/benchmarks.md)):
+  - Journal replay: **41.2 µs** (10 steps) · **411.5 µs** (100 steps) · **4.20 ms** (1,000 steps) — strictly linear ~4.1 µs/step.
+  - Real PostgreSQL fenced journal append (`FOR SHARE` tx): **597 µs/op**.
+  - Real PostgreSQL `SKIP LOCKED` run claim: **387 µs/op**.
 
 ---
 
 ## Guarantees & Non-Guarantees
 
-- **Guarantee (Effectively-Once):** For tools declared `Queryable` or `Idempotent` by deterministic idempotency key (`run_id:seq:step_name`), Anchor provides **effectively-once** side-effect execution under worker crashes, zombie freezes, and database faults.
-- **Zero wasted LLM tokens on recovery:** Completed LLM steps are replayed from the journal without re-calling the model.
-- **Explicit safety for unsafe tools (Not "Exactly-Once"):** Anchor never claims "exactly-once" for arbitrary non-idempotent APIs. If a worker crashes with an unresolved intent on an `Unsafe` tool, Anchor refuses to guess or auto-retry and transitions the run to `NEEDS_ATTENTION`.
-- **Non-determinism detection:** If agent code or step inputs diverge during replay, Anchor detects the SHA-256 request-hash mismatch and transitions the run to `NEEDS_ATTENTION`.
+- **Effectively-once side effects:** For tools declared `Queryable` or `Idempotent` by deterministic idempotency key (`run_id:seq:step_name`), Anchor guarantees **effectively-once** execution under worker crashes, zombie freezes, and lost HTTP responses via two-phase `INTENT → CALL → RESULT` journaling (`D5`) and end-to-end monotonic fencing tokens (`D1`, `D6`, `D7`).
+- **Not "exactly-once" for unsafe tools:** Anchor never guesses on arbitrary non-idempotent APIs. If a worker crashes with an unresolved intent on an `Unsafe` tool, Anchor refuses to auto-retry and transitions the run to `NEEDS_ATTENTION`.
+- **Deterministic replay & drift detection:** Completed steps replay from PostgreSQL without re-calling the LLM or external tools. Every step is verified against a canonical JSON SHA-256 `request_hash`; any divergence transitions the run to `NEEDS_ATTENTION` (`D3`).
+- **Durable waits:** `anchor.AwaitSignal[T]` and `anchor.Sleep` suspend runs (`WAITING`) via an internal sentinel panic (`D4`), releasing worker slots immediately until a signal arrives (`D9`) or the DB-clock timer fires (`D2`).
 
 ---
 
 ## Architecture
 
-Anchor follows a strict hexagonal (ports-and-adapters) architecture with **one data flow** enforced in CI via `golangci-lint` (`depguard`):
+Anchor uses a strict hexagonal (ports-and-adapters) architecture with **one data flow** enforced in CI via `golangci-lint` (`depguard`):
 
 ```mermaid
 flowchart LR
@@ -43,127 +46,111 @@ flowchart LR
   ENG -->|"ports.JournalStore"| PG
 ```
 
-### Repository Layout
+### Package Layout
 
 | Path | Visibility | Responsibility |
 |---|---|---|
-| `anchor.go`, `steps.go`, `errors.go` | **Public SDK** | Durable `Context`, generic `LLM[T]` / `Tool[In, Out]` steps, `TypedAgent` |
-| `api/v1/` | **Public wire contract** | Incoming REST DTOs (`CreateRunRequest`, `RunView`, `JournalEntryView`, `ErrorResponse`) |
-| `api/toolproto/v1/` | **Public wire contract** | Outgoing tool HTTP headers (`Idempotency-Key`, `X-Anchor-Fencing-Token`, etc.) |
-| `client/` | **Public Go client** | Typed HTTP client for `/v1` endpoints |
-| `internal/config/` | Sealed | Typed config, single `Default()` source, YAML + `ANCHOR_*` env loading & validation |
-| `internal/domain/` | Sealed | Pure domain models, run lifecycle state machine, sentinel errors (zero I/O) |
-| `internal/ports/` | Sealed | Interfaces owned by the core (`RunStore`, `JournalStore`, `Claimer`, `LLM`, `ToolInvoker`) |
-| `internal/service/` | Sealed | Application use cases called by HTTP transport |
-| `internal/engine/` | Sealed | Agent registry, durable `StepContext`, replay, side-effect protocol, execution policies |
-| `internal/worker/` | Sealed | `SKIP LOCKED` polling pool, lease heartbeats, graceful drain |
-| `internal/transport/http/` | Sealed | `/v1` HTTP handlers and isolated DTO ↔ domain mapper |
-| `internal/adapters/` | Sealed | Real network adapters (`postgres`, `llmhttp`, `toolhttp`, `sysclock`) |
-| `internal/sim/` | Sealed | Standalone simulated services (`fakellm` token ledger, `effects` ground-truth ledger) |
-| `cmd/` | Composition roots | `anchor-server`, `anchor-worker`, `anchor-fakellm`, `anchor-effects` |
-| `examples/provision/` | Example | Provisr-style infrastructure provisioning agent using only the public SDK |
-| `test/e2e/` | E2E suite | Multi-process harness launching real binaries + `testcontainers` Postgres via `client/` |
+| `anchor.go`, `steps.go`, `waits.go`, `determinism.go`, `errors.go` | **Public SDK** | `Context`, `LLM[T]`, `Tool[In,Out]`, `AwaitSignal[T]`, `Sleep`, `Now`, `Random`, `TypedAgent` |
+| `api/v1/`, `api/toolproto/v1/` | **Public wire contracts** | Incoming `/v1` REST DTOs and outgoing tool protocol headers (`Idempotency-Key`, `X-Anchor-Fencing-Token`) |
+| `client/` | **Public Go client** | Typed HTTP client with Bearer auth, `Idempotency-Key`, signal delivery, cursor pagination |
+| `internal/config/` | Sealed | Single `Default()` source, YAML + `ANCHOR_*` env overrides, validation |
+| `internal/domain/`, `internal/ports/` | Sealed | Pure domain models, lifecycle state machine, sentinel errors, core interfaces (zero I/O) |
+| `internal/service/` | Sealed | Application use cases (`RunService`, `SignalService`) |
+| `internal/engine/` | Sealed | Registry, replay cursor, canonical SHA-256 hashing, `INTENT → CALL → RESULT` + D5 recovery, sentinel-panic suspension, `ExecutionPolicy` ablation modes |
+| `internal/worker/` | Sealed | Bounded polling pool, lease heartbeat loop with fence-cancellation, graceful `SIGTERM` drain |
+| `internal/transport/http/` | Sealed | `/v1` handlers, isolated DTO ↔ domain mapper, Bearer auth, body limits, `/healthz`, `/readyz`, Prometheus `/metrics` |
+| `internal/adapters/` | Sealed | Real network adapters (`postgres` with `FOR SHARE` fencing + `SKIP LOCKED`, `llmhttp`, `toolhttp`, `sysclock`) |
+| `internal/sim/`, `internal/chaos/` | Sealed | Standalone `fakellm` & `effects` services, seeded `SIGKILL`/`SIGSTOP` process supervisor, collector & report writer |
+| `cmd/` | Composition roots | `anchor-server`, `anchor-worker`, `anchor-fakellm`, `anchor-effects`, `anchor-chaos` |
+| `examples/provision/` | Example | Provisr-style `plan → price → await approval → deploy → email` agent using only the public SDK |
 
-See [docs/hld.md](docs/hld.md) for the full High-Level Design and design decisions (`D1`–`D14`).
+See [docs/hld.md](docs/hld.md) for the High-Level Design (`D1`–`D14`) and [docs/interview-qa.md](docs/interview-qa.md) for deep technical Q&A.
 
 ---
 
-## Agent Example
+## Chaos Evaluation Results (5,000 runs × 4 modes)
 
-Agents are written as normal Go functions using the public `anchor` SDK:
+All four modes run the **same worker binary, workload, seed (`42`), faults, lease TTL (`600ms`), and retry policy**, differing only by `--mode` ([full report](results/chaos.md)):
 
-```go
-func Agent(ctx anchor.Context, req Request) (Result, error) {
-    plan, err := anchor.LLM[Plan](ctx, "plan", prompt)
-    if err != nil {
-        return Result{}, err
-    }
+| Mode | Runs | Completed | Lost | Unique Effects | Duplicate Effects | Duplicate Rate | LLM Tokens Re-spent | Recovered Runs | Faults Injected | Throughput |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `naive` | 5,000 | 4,754 | 0 | 14,504 | **1,418** | **9.78%** | 330,500 | 700 | 171 | 182.8 runs/s |
+| `checkpoint` | 5,000 | 4,838 | 0 | 14,723 | **1,155** | **7.84%** | 24,500 | 808 | 188 | 168.9 runs/s |
+| `anchor-unfenced` | 5,000 | 4,904 | 0 | 14,855 | **0** | **0.00%** | 32,000 | 1,054 | 238 | 137.0 runs/s |
+| **`anchor`** | **5,000** | **4,919** | **0** | **14,873** | **0** | **0.00%** | **50,000*** | **1,323** | **254** | **129.5 runs/s** |
 
-    price, err := anchor.Tool(ctx, "price", CostTool, plan)
-    if err != nil {
-        return Result{}, err
-    }
+*\*0 LLM tokens re-spent for every journaled LLM step; 100 in-flight uncommitted LLM calls (~1.96%) were interrupted by `SIGKILL`/`SIGSTOP` before the journal row committed, compared to 661 re-calls in `naive`.*
 
-    dep, err := anchor.Tool(ctx, "deploy", DeployTool, plan)
-    if err != nil {
-        return Result{}, err
-    }
+---
 
-    email, err := anchor.Tool(ctx, "email", EmailTool, EmailNotice{
-        To:         req.OwnerEmail,
-        Deployment: dep.IdempotencyKey,
-    })
-    if err != nil {
-        return Result{}, err
-    }
+## Benchmarks (Apple M2, Go 1.27.1, PostgreSQL 16)
 
-    return Result{Plan: plan, PriceKey: price.IdempotencyKey, DeployKey: dep.IdempotencyKey, EmailKey: email.IdempotencyKey, DeployDone: dep.Status == "applied"}, nil
-}
-```
+Full output in [results/benchmarks.md](results/benchmarks.md):
+
+| Benchmark | Median Latency | Memory / op | Allocs / op |
+|---|---:|---:|---:|
+| `BenchmarkCanonicalJSON` | **5.36 µs** | 5,994 B | 107 |
+| `BenchmarkRequestHash` | **5.82 µs** | 6,349 B | 117 |
+| `BenchmarkReplay/steps=10` | **41.2 µs** | 51.4 KB | 888 |
+| `BenchmarkReplay/steps=100` | **411.5 µs** | 508.4 KB | 8,821 |
+| `BenchmarkReplay/steps=1000` | **4.20 ms** | 5.10 MB | 88,804 |
+| `BenchmarkFencedAppend` (Postgres) | **597 µs** | 904 B | 25 |
+| `BenchmarkClaimRuns` (Postgres) | **387 µs** | 2,131 B | 39 |
 
 ---
 
 ## Quickstart
 
-### Prerequisites
-- Go 1.26+
-- Docker (for PostgreSQL 16 and `testcontainers-go` integration/E2E tests)
-- `golangci-lint` v2 (optional, for local lint checks)
-
-### Build & Run Tests
+### Build & Verify Locally
 
 ```bash
-# Build all binaries into ./bin
-make build
-
-# Run static analysis & architectural boundary checks
-make vet
-make lint
-
-# Run unit + Postgres integration tests with race detector
-make test-unit
-
-# Run full multi-process E2E suite (real binaries + Postgres container)
-make test-e2e
+make build       # Build all 5 binaries into ./bin
+make vet         # go vet ./...
+make lint        # golangci-lint (includes depguard boundary checks)
+make test-unit   # Unit + Postgres testcontainers integration tests (-race)
+make test-e2e    # Full 8-scenario multi-process E2E suite (-race)
+make bench       # Engine & Postgres benchmarks
 ```
 
-### Run Locally
+### Run Full Stack with Docker Compose
 
 ```bash
-# 1. Start PostgreSQL 16
-make compose-up
+docker compose up --build -d
 
-# 2. Start simulated external services, API server, and a worker
-./bin/anchor-fakellm -config configs/default.yaml
-./bin/anchor-effects -config configs/default.yaml
-./bin/anchor-server  -config configs/default.yaml
-./bin/anchor-worker  -config configs/default.yaml
-
-# 3. Enqueue a provision run
-curl -s -X POST http://localhost:8080/v1/runs \
+# Start a Provisr-style provision run with human approval
+RUN_ID=$(curl -s -X POST http://localhost:8080/v1/runs \
   -H 'Content-Type: application/json' \
-  -d '{"agent_name":"provision","agent_version":"v1","input":{"team":"platform","environment":"staging","owner_email":"ops@example.com"}}'
+  -H 'Idempotency-Key: demo-run-1' \
+  -d '{"agent_name":"provision-approval","agent_version":"v1","input":{"team":"platform","environment":"prod","owner_email":"ops@example.com"}}' \
+  | jq -r '.id')
+
+# Inspect status (WAITING for approval)
+curl -s "http://localhost:8080/v1/runs/${RUN_ID}" | jq .
+
+# Approve the deployment
+curl -s -X POST "http://localhost:8080/v1/runs/${RUN_ID}/signals/approval" \
+  -H 'Content-Type: application/json' \
+  -d '{"payload":{"approved":true,"approver":"hesanda"}}'
+
+# Inspect the full durable journal
+curl -s "http://localhost:8080/v1/runs/${RUN_ID}/journal" | jq .
 ```
 
----
+### Reproduce the 5,000-Run Chaos Evaluation
 
-## Chaos Evaluation & Benchmarks
+```bash
+# On GitHub Actions (recommended — runs on ubuntu-latest + PostgreSQL 16):
+gh workflow run chaos-eval.yml -f num_runs=5000 -f seed=42
 
-All comparison modes (`naive`, `checkpoint`, `anchor-unfenced`, `anchor`) execute the **exact same worker binary, workload, random seed, fault schedule, lease TTL, and retry policy**, differing only by `--mode` (`ExecutionPolicy`).
-
-> **Note:** Numbers below are strictly populated from committed reproducible runs (no estimates or synthetic values). See [PROGRESS.md](PROGRESS.md) for current slice status.
-
-| Mode | Runs | Duplicate Effects | Lost Runs | Tokens Re-spent | Fenced Rejections | Recovery p99 |
-|---|---:|---:|---:|---:|---:|---:|
-| `naive` | `[pending]` | `[pending]` | `[pending]` | `[pending]` | `[pending]` | `[pending]` |
-| `checkpoint` | `[pending]` | `[pending]` | `[pending]` | `[pending]` | `[pending]` | `[pending]` |
-| `anchor-unfenced` | `[pending]` | `[pending]` | `[pending]` | `[pending]` | `[pending]` | `[pending]` |
-| `anchor` | `[pending]` | `[pending]` | `[pending]` | `[pending]` | `[pending]` | `[pending]` |
+# Or locally against PostgreSQL 16:
+make build && bash scripts/run-chaos-eval.sh
+```
 
 ---
 
 ## Known Limitations
 
-- **Journal replay scaling:** Each run claim loads the run's full journal in one ordered query (`O(steps)`). Designed for AI agent workflows with tens to hundreds of steps; workflows exceeding ~10k steps would require snapshotting.
-- **Agent determinism rules:** Agent code must avoid wall-clock calls, unseeded randomness, map-iteration-dependent branching, and untracked goroutines performing durable steps.
+- **Linear replay (`O(steps)`):** Each run claim loads the run's full journal in one query (`4.20 ms` at 1,000 steps). Designed for AI agent workflows with tens to hundreds of steps; workflows exceeding ~10,000 steps would require snapshotting.
+- **Agent determinism rules:** Agent code must use `anchor.Now` / `anchor.Random` instead of `time.Now()` / `math/rand`, avoid map-iteration-dependent branching, and avoid untracked goroutines calling durable steps.
 - **Single-region PostgreSQL:** Multi-region active-active coordination is out of scope.
+- **Uncommitted LLM window:** If a worker is `SIGKILL`ed after sending an LLM HTTP request and before committing the journal row, the takeover worker must re-call the LLM for that uncommitted step.
