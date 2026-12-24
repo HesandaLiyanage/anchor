@@ -43,6 +43,14 @@ func (m *memStore) FailRun(_ context.Context, id domain.RunID, _ int64, errMsg s
 	return nil
 }
 
+func (m *memStore) MarkNeedsAttention(_ context.Context, id domain.RunID, _ int64, reason string) error {
+	r := m.runs[id]
+	r.Status = domain.RunStatusNeedsAttention
+	r.Error = reason
+	m.runs[id] = r
+	return nil
+}
+
 func (m *memStore) AppendJournalEntry(_ context.Context, entry domain.JournalEntry) error {
 	m.journal = append(m.journal, entry)
 	return nil

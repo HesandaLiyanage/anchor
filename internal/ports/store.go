@@ -22,6 +22,7 @@ type RunStore interface {
 	GetRun(ctx context.Context, id domain.RunID) (domain.Run, error)
 	CompleteRun(ctx context.Context, id domain.RunID, fencingToken int64, output json.RawMessage) error
 	FailRun(ctx context.Context, id domain.RunID, fencingToken int64, errMsg string) error
+	MarkNeedsAttention(ctx context.Context, id domain.RunID, fencingToken int64, reason string) error
 }
 
 // JournalStore appends and reads durable journal entries for a run.
