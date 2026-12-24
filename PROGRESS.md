@@ -85,6 +85,13 @@
   - `configs/chaos-5k.yaml`: reproducible config for the final 5,000-run evaluation.
   - `test/e2e/baselines_test.go`: 4-mode ablation E2E passing under identical seeded faults (`naive`: 57 dups / 21,000 re-spent tokens; `checkpoint`: 21 dups / 0 re-spent; `anchor`: **0 dups / 0 lost / 0 re-spent**).
 
+### S9 — Go Benchmarks
+- **Status:** Complete
+- **What landed:**
+  - `internal/engine/bench_test.go`: `BenchmarkCanonicalJSON`, `BenchmarkRequestHash`, `BenchmarkReplay` (10 / 100 / 1000 steps).
+  - `internal/adapters/postgres/bench_test.go`: `BenchmarkFencedAppend` (`FOR SHARE` tx), `BenchmarkClaimRuns` (`SKIP LOCKED`).
+  - Measured on Apple M2 (`results/benchmarks.md`): 10-step replay **41.2 µs**, 100-step **411.5 µs**, 1,000-step **4.20 ms**; fenced append **597 µs**; `SKIP LOCKED` claim **387 µs**.
+
 ## Scoreboard History
 
 | Slice | Runs | Completed | Lost Runs | Duplicates | Tokens Re-spent | Fenced Rejections | Faults Injected | Notes |
@@ -97,5 +104,4 @@
 | S5 | 40 | **40** | **0** | **0** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT` + 15% lost-response): **0 duplicates**, **0 lost**, **0 re-spent tokens** |
 
 ## Next Up
-- **S9 — Go Benchmarks:** Replay overhead (10/100/1000 steps), canonical hashing, claim latency, fenced append, and steps/s throughput → `results/benchmarks.md`.
 - **S10 — 5,000-Run Evaluation & Ship:** Run 5,000-run comparison across all 4 modes on Apple M2, commit `results/chaos.md` + raw JSON + schedule, and finalize `README.md` with measured numbers.
