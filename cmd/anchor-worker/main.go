@@ -51,8 +51,9 @@ func main() {
 
 	registry := engine.NewRegistry()
 	registry.Register(provision.AgentName, provision.AgentVersion, anchor.TypedAgent(provision.Agent))
+	registry.Register(provision.ApprovalAgentName, provision.AgentVersion, anchor.TypedAgent(provision.ApprovalAgent))
 
-	executor := engine.NewExecutor(registry, store, store, llmClient, toolClient, logger)
+	executor := engine.NewExecutor(registry, store, store, llmClient, toolClient, logger).WithSignals(store)
 	poolRunner := worker.NewPool(cfg.Worker, store, executor, logger)
 
 	logger.Info("anchor-worker started", "worker_id", cfg.Worker.ID, "concurrency", cfg.Worker.Concurrency)
