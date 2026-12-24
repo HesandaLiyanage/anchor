@@ -49,7 +49,7 @@ func (p *Pool) Run(ctx context.Context) error {
 		available := cap(sem) - len(sem)
 		if available > 0 {
 			limit := min(available, p.cfg.ClaimBatchSize)
-			runs, err := p.claimer.ClaimRuns(ctx, p.cfg.ID, limit)
+			runs, err := p.claimer.ClaimRuns(ctx, p.cfg.ID, p.cfg.LeaseTTL, limit)
 			if err != nil {
 				if ctx.Err() == nil {
 					p.logger.Error("claim runs failed", "worker_id", p.cfg.ID, "error", err)

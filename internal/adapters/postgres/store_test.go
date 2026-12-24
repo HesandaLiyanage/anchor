@@ -69,7 +69,7 @@ func TestStoreRunClaimJournalLifecycle(t *testing.T) {
 		t.Fatalf("expected PENDING, got %s", created.Status)
 	}
 
-	claimed, err := store.ClaimRuns(ctx, "worker-1", 4)
+	claimed, err := store.ClaimRuns(ctx, "worker-1", 5*time.Second, 4)
 	if err != nil {
 		t.Fatalf("ClaimRuns: %v", err)
 	}
@@ -80,8 +80,8 @@ func TestStoreRunClaimJournalLifecycle(t *testing.T) {
 		t.Fatalf("expected RUNNING with token=1, got status=%s token=%d", claimed[0].Status, claimed[0].FencingToken)
 	}
 
-	// Second claim should return nothing because run-1 is already RUNNING.
-	claimedAgain, err := store.ClaimRuns(ctx, "worker-2", 4)
+	// Second claim should return nothing because run-1 is already RUNNING with active lease.
+	claimedAgain, err := store.ClaimRuns(ctx, "worker-2", 5*time.Second, 4)
 	if err != nil {
 		t.Fatalf("ClaimRuns second: %v", err)
 	}
