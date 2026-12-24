@@ -97,7 +97,7 @@
 - **What landed:**
   - `.github/workflows/chaos-eval.yml` + `scripts/run-chaos-eval.sh`: reproducible 5,000-run × 4-mode chaos evaluation on GitHub Actions (`ubuntu-latest`, AMD EPYC 7763 4 vCPUs, PostgreSQL 16).
   - Run [#51587848922](https://github.com/HesandaLiyanage/anchor/actions/runs/51587848922) completed with **0 duplicates** and **0 lost runs** across 5,000 `anchor` runs (14,873 unique effects, 1,323 recovered runs, 254 faults) vs **1,418 duplicates (9.78%)** in `naive` and **1,155 duplicates (7.84%)** in `checkpoint`.
-  - Committed raw JSON artifacts (`results/raw/`), `results/chaos.md`, `docs/interview-qa.md`, and final `README.md`.
+  - Committed raw JSON artifacts (`results/raw/`), `results/chaos.md`, and final `README.md`.
 
 ## Scoreboard History
 
@@ -112,4 +112,4 @@
 | S10 | **5,000** | **4,919** | **0** | **0** | 50,000* | 0 | **254** | GitHub Actions (`ubuntu-latest`, seed 42): **0 duplicates** across 14,873 effects vs 1,418 (`naive`) & 1,155 (`checkpoint`) |
 
 ## Status
-All 10 slices (**S0–S10**) are complete on `main`. Ready for CV publication and collaborative hand-rebuild on a separate branch!
+All 10 slices (**S0–S10**) are complete on `main`.
