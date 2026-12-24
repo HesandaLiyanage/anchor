@@ -1,0 +1,58 @@
+name: Chaos Evaluation (5,000 runs)
+
+on:
+  workflow_dispatch:
+    inputs:
+      num_runs:
+        description: "Number of runs per mode"
+        required: false
+        default: "5000"
+      seed:
+        description: "Deterministic fault seed"
+        required: false
+        default: "42"
+
+jobs:
+  chaos-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: anchor
+          POSTGRES_PASSWORD: anchor_dev_password
+          POSTGRES_DB: anchor
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U anchor -d anchor"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+
+      - name: Install psql and jq
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client jq
+
+      - name: Build binaries
+        run: make build
+
+      - name: Run 4-mode chaos evaluation
+        env:
+          NUM_RUNS: ${{ inputs.num_runs || '5000' }}
+          SEED: ${{ inputs.seed || '42' }}
+          ANCHOR_DB_DSN: postgres://anchor:anchor_dev_password@127.0.0.1:5432/anchor?sslmode=disable
+        run: bash scripts/run-chaos-eval.sh
+
+      - name: Upload chaos results artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-eval-results
+          path: results/raw/
+          retention-days: 30
