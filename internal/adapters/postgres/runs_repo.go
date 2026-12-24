@@ -13,7 +13,8 @@ import (
 	"github.com/HesandaLiyanage/anchor/internal/ports"
 )
 
-// CreateRun inserts a new PENDING run into PostgreSQL.
+// CreateRun inserts a new PENDING run into PostgreSQL. If IdempotencyKey is non-empty
+// and already exists, the existing run is returned without creating a duplicate.
 func (s *Store) CreateRun(ctx context.Context, params ports.CreateRunParams) (domain.Run, error) {
 	input := params.Input
 	if len(input) == 0 {
@@ -24,20 +25,29 @@ func (s *Store) CreateRun(ctx context.Context, params ports.CreateRunParams) (do
 		version = "v1"
 	}
 
-	const q = `
-		INSERT INTO runs (id, agent_name, agent_version, status, input)
-		VALUES ($1, $2, $3, $4, $5)
+	var idemKey *string
+	if params.IdempotencyKey != "" {
+		k := params.IdempotencyKey
+		idemKey = &k
+	}
+
+	const insertQ = `
+		INSERT INTO runs (id, agent_name, agent_version, status, input, idempotency_key)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (idempotency_key) WHERE idempotency_key IS NOT NULL AND idempotency_key <> ''
+		DO NOTHING
 		RETURNING id, agent_name, agent_version, status, input, output, error,
 		          fencing_token, lease_owner, lease_expires_at, attempt,
 		          created_at, updated_at, completed_at
 	`
 	var run domain.Run
-	err := s.pool.QueryRow(ctx, q,
+	err := s.pool.QueryRow(ctx, insertQ,
 		string(params.ID),
 		params.AgentName,
 		version,
 		string(domain.RunStatusPending),
 		[]byte(input),
+		idemKey,
 	).Scan(
 		&run.ID,
 		&run.AgentName,
@@ -54,6 +64,31 @@ func (s *Store) CreateRun(ctx context.Context, params ports.CreateRunParams) (do
 		&run.UpdatedAt,
 		&run.CompletedAt,
 	)
+	if errors.Is(err, pgx.ErrNoRows) && idemKey != nil {
+		const selectQ = `
+			SELECT id, agent_name, agent_version, status, input, output, error,
+			       fencing_token, lease_owner, lease_expires_at, attempt,
+			       created_at, updated_at, completed_at
+			FROM runs
+			WHERE idempotency_key = $1
+		`
+		err = s.pool.QueryRow(ctx, selectQ, *idemKey).Scan(
+			&run.ID,
+			&run.AgentName,
+			&run.AgentVersion,
+			&run.Status,
+			&run.Input,
+			&run.Output,
+			&run.Error,
+			&run.FencingToken,
+			&run.LeaseOwner,
+			&run.LeaseExpiresAt,
+			&run.Attempt,
+			&run.CreatedAt,
+			&run.UpdatedAt,
+			&run.CompletedAt,
+		)
+	}
 	if err != nil {
 		return domain.Run{}, fmt.Errorf("create run: %w", err)
 	}

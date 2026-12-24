@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	apiv1 "github.com/HesandaLiyanage/anchor/api/v1"
 	"github.com/HesandaLiyanage/anchor/internal/domain"
@@ -25,7 +26,10 @@ func (h *runsHandler) createRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	run, err := h.svc.StartRun(r.Context(), toStartRunInput(req))
+	in := toStartRunInput(req)
+	in.IdempotencyKey = r.Header.Get("Idempotency-Key")
+
+	run, err := h.svc.StartRun(r.Context(), in)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 		return
@@ -49,7 +53,26 @@ func (h *runsHandler) getRun(w http.ResponseWriter, r *http.Request) {
 
 func (h *runsHandler) listJournal(w http.ResponseWriter, r *http.Request) {
 	id := domain.RunID(r.PathValue("id"))
-	entries, err := h.svc.ListJournal(r.Context(), id)
+
+	var afterSeq, limit int
+	if rawAfter := r.URL.Query().Get("after_seq"); rawAfter != "" {
+		n, err := strconv.Atoi(rawAfter)
+		if err != nil || n < 0 {
+			writeError(w, http.StatusBadRequest, "invalid_request", "after_seq must be a non-negative integer")
+			return
+		}
+		afterSeq = n
+	}
+	if rawLimit := r.URL.Query().Get("limit"); rawLimit != "" {
+		n, err := strconv.Atoi(rawLimit)
+		if err != nil || n <= 0 {
+			writeError(w, http.StatusBadRequest, "invalid_request", "limit must be a positive integer")
+			return
+		}
+		limit = n
+	}
+
+	entries, nextCursor, err := h.svc.ListJournalPage(r.Context(), id, afterSeq, limit)
 	if errors.Is(err, domain.ErrNotFound) {
 		writeError(w, http.StatusNotFound, "not_found", "run not found")
 		return
@@ -59,7 +82,8 @@ func (h *runsHandler) listJournal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, apiv1.JournalListResponse{
-		Entries: toJournalEntryViews(entries),
+		Entries:    toJournalEntryViews(entries),
+		NextCursor: nextCursor,
 	})
 }
 

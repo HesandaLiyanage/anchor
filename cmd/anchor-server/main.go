@@ -13,6 +13,7 @@ import (
 	"github.com/HesandaLiyanage/anchor/internal/adapters/postgres"
 	"github.com/HesandaLiyanage/anchor/internal/adapters/sysclock"
 	"github.com/HesandaLiyanage/anchor/internal/config"
+	"github.com/HesandaLiyanage/anchor/internal/observability"
 	"github.com/HesandaLiyanage/anchor/internal/service"
 	httptransport "github.com/HesandaLiyanage/anchor/internal/transport/http"
 )
@@ -47,7 +48,13 @@ func main() {
 	store := postgres.NewStore(pool)
 	runSvc := service.NewRunService(store, store, sysclock.UUIDGen{})
 	sigSvc := service.NewSignalService(store)
-	router := httptransport.NewRouter(runSvc, sigSvc)
+	metrics := observability.NewMetrics()
+	router := httptransport.NewRouter(runSvc, sigSvc, httptransport.RouterOptions{
+		AuthToken:      cfg.Server.AuthToken,
+		MaxBodyBytes:   cfg.Server.MaxBodyBytes,
+		ReadinessCheck: store.Ping,
+		Metrics:        metrics,
+	})
 
 	srv := &http.Server{
 		Addr:         cfg.Server.Addr,

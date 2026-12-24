@@ -55,6 +55,10 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	if err := setDuration(&cfg.Server.ShutdownTimeout, "ANCHOR_SERVER_SHUTDOWN_TIMEOUT", getenv("ANCHOR_SERVER_SHUTDOWN_TIMEOUT")); err != nil {
 		return err
 	}
+	setString(&cfg.Server.AuthToken, getenv("ANCHOR_SERVER_AUTH_TOKEN"))
+	if err := setInt64(&cfg.Server.MaxBodyBytes, "ANCHOR_SERVER_MAX_BODY_BYTES", getenv("ANCHOR_SERVER_MAX_BODY_BYTES")); err != nil {
+		return err
+	}
 
 	setString(&cfg.Worker.ID, getenv("ANCHOR_WORKER_ID"))
 	if err := setInt(&cfg.Worker.Concurrency, "ANCHOR_WORKER_CONCURRENCY", getenv("ANCHOR_WORKER_CONCURRENCY")); err != nil {

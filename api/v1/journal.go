@@ -19,7 +19,8 @@ type JournalEntryView struct {
 	CreatedAt      time.Time       `json:"created_at"`
 }
 
-// JournalListResponse wraps ordered journal entries for a run.
+// JournalListResponse wraps ordered journal entries for a run with cursor pagination.
 type JournalListResponse struct {
-	Entries []JournalEntryView `json:"entries"`
+	Entries    []JournalEntryView `json:"entries"`
+	NextCursor int                `json:"next_cursor,omitempty"`
 }

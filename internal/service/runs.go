@@ -12,9 +12,10 @@ import (
 
 // StartRunInput holds the domain parameters for creating a new run.
 type StartRunInput struct {
-	AgentName    string
-	AgentVersion string
-	Input        json.RawMessage
+	AgentName      string
+	AgentVersion   string
+	IdempotencyKey string
+	Input          json.RawMessage
 }
 
 // RunService implements application use cases for managing runs and journals.
@@ -48,10 +49,11 @@ func (s *RunService) StartRun(ctx context.Context, in StartRunInput) (domain.Run
 	}
 
 	run, err := s.runs.CreateRun(ctx, ports.CreateRunParams{
-		ID:           domain.RunID(s.idGen.NewID()),
-		AgentName:    in.AgentName,
-		AgentVersion: version,
-		Input:        rawInput,
+		ID:             domain.RunID(s.idGen.NewID()),
+		AgentName:      in.AgentName,
+		AgentVersion:   version,
+		IdempotencyKey: in.IdempotencyKey,
+		Input:          rawInput,
 	})
 	if err != nil {
 		return domain.Run{}, fmt.Errorf("start run: %w", err)
@@ -70,4 +72,24 @@ func (s *RunService) ListJournal(ctx context.Context, id domain.RunID) ([]domain
 		return nil, err
 	}
 	return s.journal.ListJournalEntries(ctx, id)
+}
+
+// ListJournalPage returns a cursor-paginated slice of journal entries starting after afterSeq.
+func (s *RunService) ListJournalPage(ctx context.Context, id domain.RunID, afterSeq, limit int) ([]domain.JournalEntry, int, error) {
+	entries, err := s.ListJournal(ctx, id)
+	if err != nil {
+		return nil, 0, err
+	}
+	filtered := make([]domain.JournalEntry, 0, len(entries))
+	for _, e := range entries {
+		if e.Seq > afterSeq {
+			filtered = append(filtered, e)
+		}
+	}
+	if limit <= 0 || len(filtered) <= limit {
+		return filtered, 0, nil
+	}
+	page := filtered[:limit]
+	nextCursor := page[len(page)-1].Seq
+	return page, nextCursor, nil
 }
