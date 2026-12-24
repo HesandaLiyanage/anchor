@@ -45,7 +45,16 @@ func main() {
 	}
 	defer pool.Close()
 
+	policy, err := engine.PolicyForMode(cfg.Worker.Mode)
+	if err != nil {
+		logger.Error("invalid worker mode", "mode", cfg.Worker.Mode, "error", err)
+		os.Exit(1)
+	}
+
 	store := postgres.NewStore(pool)
+	if !policy.DBFence {
+		store.WithFencingDisabled()
+	}
 	llmClient := llmhttp.NewClient(cfg.LLM)
 	toolClient := toolhttp.NewClient(cfg.Tools)
 
@@ -53,10 +62,12 @@ func main() {
 	registry.Register(provision.AgentName, provision.AgentVersion, anchor.TypedAgent(provision.Agent))
 	registry.Register(provision.ApprovalAgentName, provision.AgentVersion, anchor.TypedAgent(provision.ApprovalAgent))
 
-	executor := engine.NewExecutor(registry, store, store, llmClient, toolClient, logger).WithSignals(store)
+	executor := engine.NewExecutor(registry, store, store, llmClient, toolClient, logger).
+		WithSignals(store).
+		WithPolicy(policy)
 	poolRunner := worker.NewPool(cfg.Worker, store, executor, logger)
 
-	logger.Info("anchor-worker started", "worker_id", cfg.Worker.ID, "concurrency", cfg.Worker.Concurrency)
+	logger.Info("anchor-worker started", "worker_id", cfg.Worker.ID, "mode", policy.Mode, "concurrency", cfg.Worker.Concurrency)
 	if err := poolRunner.Run(ctx); err != nil {
 		logger.Error("anchor-worker exited with error", "error", err)
 		os.Exit(1)

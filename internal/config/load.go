@@ -61,6 +61,7 @@ func applyEnv(cfg *Config, getenv func(string) string) error {
 	}
 
 	setString(&cfg.Worker.ID, getenv("ANCHOR_WORKER_ID"))
+	setString(&cfg.Worker.Mode, getenv("ANCHOR_WORKER_MODE"))
 	if err := setInt(&cfg.Worker.Concurrency, "ANCHOR_WORKER_CONCURRENCY", getenv("ANCHOR_WORKER_CONCURRENCY")); err != nil {
 		return err
 	}

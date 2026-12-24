@@ -23,6 +23,7 @@ type StepContext struct {
 	replay     *ReplayCursor
 	failpoints ports.Failpoints
 	retry      RetryPolicy
+	policy     ExecutionPolicy
 	suspended  bool
 	seq        int
 }
@@ -37,6 +38,7 @@ func newStepContext(
 	replay *ReplayCursor,
 	failpoints ports.Failpoints,
 	retry RetryPolicy,
+	policy ExecutionPolicy,
 ) *StepContext {
 	if replay == nil {
 		replay = NewReplayCursor(nil)
@@ -54,6 +56,7 @@ func newStepContext(
 		replay:     replay,
 		failpoints: failpoints,
 		retry:      retry,
+		policy:     policy,
 	}
 }
 

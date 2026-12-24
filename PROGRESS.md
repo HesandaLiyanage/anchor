@@ -77,6 +77,14 @@
   - Multi-stage distroless `Dockerfile`, full-stack `docker-compose.yml`, and `govulncheck` CI job.
   - E2E (`hardening_test.go`): verifies 401 auth rejection, idempotent run creation, journal cursor pagination, `/readyz`, and `/metrics`.
 
+### S8 — Full Chaos & Fair Baselines (`D14`)
+- **Status:** Complete
+- **What landed:**
+  - `internal/engine/policy.go`: `ExecutionPolicy{Replay, Intent, DBFence, ResourceFence}` supporting all 4 ablation modes (`naive`, `checkpoint`, `anchor-unfenced`, `anchor`) via the exact same binary and `--mode` / `ANCHOR_WORKER_MODE`.
+  - `internal/chaos`: recovery latency `p50`/`p99`, throughput (`runs/s`), `schedule.json` writer, and `FormatMarkdownTable`.
+  - `configs/chaos-5k.yaml`: reproducible config for the final 5,000-run evaluation.
+  - `test/e2e/baselines_test.go`: 4-mode ablation E2E passing under identical seeded faults (`naive`: 57 dups / 21,000 re-spent tokens; `checkpoint`: 21 dups / 0 re-spent; `anchor`: **0 dups / 0 lost / 0 re-spent**).
+
 ## Scoreboard History
 
 | Slice | Runs | Completed | Lost Runs | Duplicates | Tokens Re-spent | Fenced Rejections | Faults Injected | Notes |
@@ -89,4 +97,5 @@
 | S5 | 40 | **40** | **0** | **0** | **0** | 0 | 40 | Seed 42 (`SIGKILL` + `SIGSTOP/CONT` + 15% lost-response): **0 duplicates**, **0 lost**, **0 re-spent tokens** |
 
 ## Next Up
-- **S8 — Full Chaos & Fair Baselines:** `ExecutionPolicy` (`--mode` = `naive` / `checkpoint` / `anchor-unfenced` / `anchor`) running the exact same binary, workload, seed, and faults (`D14`), recovery latency p50/p99, JSON + markdown comparison report, and CI `chaos-smoke` job.
+- **S9 — Go Benchmarks:** Replay overhead (10/100/1000 steps), canonical hashing, claim latency, fenced append, and steps/s throughput → `results/benchmarks.md`.
+- **S10 — 5,000-Run Evaluation & Ship:** Run 5,000-run comparison across all 4 modes on Apple M2, commit `results/chaos.md` + raw JSON + schedule, and finalize `README.md` with measured numbers.

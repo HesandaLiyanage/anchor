@@ -33,6 +33,7 @@ type ServerConfig struct {
 // WorkerConfig configures the worker poll loop and execution concurrency.
 type WorkerConfig struct {
 	ID             string        `yaml:"id"`
+	Mode           string        `yaml:"mode"`
 	Concurrency    int           `yaml:"concurrency"`
 	PollInterval   time.Duration `yaml:"poll_interval"`
 	ClaimBatchSize int           `yaml:"claim_batch_size"`
@@ -96,6 +97,7 @@ func Default() Config {
 		},
 		Worker: WorkerConfig{
 			ID:             "worker-1",
+			Mode:           "anchor",
 			Concurrency:    16,
 			PollInterval:   100 * time.Millisecond,
 			ClaimBatchSize: 4,

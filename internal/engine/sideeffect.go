@@ -43,7 +43,16 @@ func (s *StepContext) executeSideEffect(
 		return cached, nil
 	}
 
-	// 2. Check for an unresolved INTENT left by a crashed previous attempt (D5).
+	// 2. If intent protocol is disabled (naive / checkpoint baselines), invoke directly then journal RESULT.
+	if !s.policy.Intent {
+		res, err := s.invokeToolWithPolicy(stepName, toolName, mode, idemKey, input)
+		if err != nil {
+			return nil, err
+		}
+		return s.commitToolResult(seq, stepName, idemKey, reqHash, res.Output)
+	}
+
+	// 3. Check for an unresolved INTENT left by a crashed previous attempt (D5).
 	_, hasIntent, err := s.replay.LookupIntent(seq, domain.StepKindTool, stepName, reqHash)
 	if err != nil {
 		return nil, err
@@ -132,13 +141,17 @@ func (s *StepContext) invokeToolWithPolicy(
 	idemKey string,
 	input json.RawMessage,
 ) (ports.ToolResult, error) {
+	token := s.run.FencingToken
+	if !s.policy.ResourceFence {
+		token = 0
+	}
 	call := ports.ToolCall{
 		RunID:          s.run.ID,
 		StepName:       stepName,
 		ToolName:       toolName,
 		Mode:           ports.ToolMode(mode),
 		IdempotencyKey: idemKey,
-		FencingToken:   s.run.FencingToken,
+		FencingToken:   token,
 		Input:          input,
 	}
 
@@ -154,9 +167,9 @@ func (s *StepContext) invokeToolWithPolicy(
 	var lastErr error
 	for attempt := 0; attempt < maxAttempts; attempt++ {
 		if attempt > 0 {
-			// For Queryable tools, before retrying after a transient/lost-response error,
-			// query first so we never duplicate an effect whose response was lost!
-			if ports.ToolMode(mode) == ports.ToolModeQueryable {
+			// For Queryable tools under Anchor's intent protocol, query before retrying so
+			// we never duplicate an effect whose response was lost.
+			if s.policy.Intent && ports.ToolMode(mode) == ports.ToolModeQueryable {
 				if existing, found, qErr := s.tools.Query(s.ctx, toolName, idemKey); qErr == nil && found {
 					return existing, nil
 				}

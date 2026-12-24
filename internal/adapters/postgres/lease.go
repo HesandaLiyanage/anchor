@@ -36,6 +36,9 @@ func (s *Store) HeartbeatLease(ctx context.Context, id domain.RunID, workerID st
 		return fmt.Errorf("heartbeat lease %s: %w", id, err)
 	}
 	if tag.RowsAffected() == 0 {
+		if s.disableFencing {
+			return nil
+		}
 		return fmt.Errorf("heartbeat lease %s (token=%d): %w", id, fencingToken, domain.ErrFenced)
 	}
 	return nil
