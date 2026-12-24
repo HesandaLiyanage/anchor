@@ -26,6 +26,8 @@ type ServerConfig struct {
 	ReadTimeout     time.Duration `yaml:"read_timeout"`
 	WriteTimeout    time.Duration `yaml:"write_timeout"`
 	ShutdownTimeout time.Duration `yaml:"shutdown_timeout"`
+	AuthToken       string        `yaml:"auth_token"`
+	MaxBodyBytes    int64         `yaml:"max_body_bytes"`
 }
 
 // WorkerConfig configures the worker poll loop and execution concurrency.
@@ -89,6 +91,8 @@ func Default() Config {
 			ReadTimeout:     10 * time.Second,
 			WriteTimeout:    30 * time.Second,
 			ShutdownTimeout: 10 * time.Second,
+			AuthToken:       "",
+			MaxBodyBytes:    1 << 20,
 		},
 		Worker: WorkerConfig{
 			ID:             "worker-1",
