@@ -30,6 +30,8 @@ type Context interface {
 	ExecuteTool(stepName, toolName string, mode ToolMode, input json.RawMessage) (json.RawMessage, error)
 	ExecuteNow(stepName string) (time.Time, error)
 	ExecuteRandom(stepName string) (float64, error)
+	ExecuteAwaitSignal(stepName, signalName string, timeout time.Duration) (json.RawMessage, error)
+	ExecuteSleep(stepName string, duration time.Duration) error
 }
 
 // AgentHandler is the untyped execution signature stored in the runtime registry.

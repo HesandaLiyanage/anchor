@@ -9,4 +9,6 @@ var (
 	ErrFenced = errors.New("fenced")
 	// ErrNonDeterminism indicates replay diverged from previously recorded journal steps.
 	ErrNonDeterminism = errors.New("non-determinism")
+	// ErrSignalTimeout indicates an AwaitSignal step timed out before the signal arrived.
+	ErrSignalTimeout = errors.New("signal wait timed out")
 )

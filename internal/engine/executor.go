@@ -2,10 +2,13 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 
+	"github.com/HesandaLiyanage/anchor"
 	"github.com/HesandaLiyanage/anchor/internal/domain"
 	"github.com/HesandaLiyanage/anchor/internal/ports"
 )
@@ -15,6 +18,7 @@ type Executor struct {
 	registry   *Registry
 	runs       ports.RunStore
 	journal    ports.JournalStore
+	signals    ports.SignalStore
 	llm        ports.LLM
 	tools      ports.ToolInvoker
 	failpoints ports.Failpoints
@@ -44,6 +48,12 @@ func NewExecutor(
 		retry:      DefaultRetryPolicy(),
 		logger:     logger,
 	}
+}
+
+// WithSignals attaches a SignalStore for durable AwaitSignal steps (D9).
+func (e *Executor) WithSignals(signals ports.SignalStore) *Executor {
+	e.signals = signals
+	return e
 }
 
 // WithFailpoints configures deterministic failpoints for protocol boundary testing.
@@ -76,8 +86,14 @@ func (e *Executor) Execute(ctx context.Context, run domain.Run) error {
 		return fmt.Errorf("load journal for run %s: %w", run.ID, err)
 	}
 
-	stepCtx := newStepContext(ctx, run, e.journal, e.llm, e.tools, NewReplayCursor(entries), e.failpoints, e.retry)
-	output, err := handler(stepCtx, run.Input)
+	stepCtx := newStepContext(ctx, run, e.journal, e.signals, e.llm, e.tools, NewReplayCursor(entries), e.failpoints, e.retry)
+	output, suspended, err := runWithRecover(handler, stepCtx, run.Input)
+	if suspended != nil {
+		if suspErr := e.runs.SuspendRun(ctx, run.ID, run.FencingToken, suspended.wakeAt); suspErr != nil {
+			return fmt.Errorf("suspend run %s: %w", run.ID, suspErr)
+		}
+		return nil
+	}
 	if err != nil {
 		if errors.Is(err, domain.ErrNonDeterminism) || errors.Is(err, domain.ErrUnsafeRecovery) {
 			e.logger.Warn("run requires manual attention; marking NEEDS_ATTENTION",
@@ -112,4 +128,22 @@ func (e *Executor) Execute(ctx context.Context, run domain.Run) error {
 		return fmt.Errorf("complete run %s: %w", run.ID, err)
 	}
 	return nil
+}
+
+func runWithRecover(
+	handler anchor.AgentHandler,
+	stepCtx *StepContext,
+	input json.RawMessage,
+) (output json.RawMessage, suspended *suspendSignal, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			if sig, ok := r.(suspendSignal); ok {
+				suspended = &sig
+				return
+			}
+			err = fmt.Errorf("agent panic: %v\n%s", r, string(debug.Stack()))
+		}
+	}()
+	output, err = handler(stepCtx, input)
+	return output, nil, err
 }

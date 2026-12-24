@@ -17,11 +17,13 @@ type StepContext struct {
 	ctx        context.Context
 	run        domain.Run
 	journal    ports.JournalStore
+	signals    ports.SignalStore
 	llm        ports.LLM
 	tools      ports.ToolInvoker
 	replay     *ReplayCursor
 	failpoints ports.Failpoints
 	retry      RetryPolicy
+	suspended  bool
 	seq        int
 }
 
@@ -29,6 +31,7 @@ func newStepContext(
 	ctx context.Context,
 	run domain.Run,
 	journal ports.JournalStore,
+	signals ports.SignalStore,
 	llm ports.LLM,
 	tools ports.ToolInvoker,
 	replay *ReplayCursor,
@@ -45,6 +48,7 @@ func newStepContext(
 		ctx:        ctx,
 		run:        run,
 		journal:    journal,
+		signals:    signals,
 		llm:        llm,
 		tools:      tools,
 		replay:     replay,
