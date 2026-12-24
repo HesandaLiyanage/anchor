@@ -14,13 +14,15 @@ import (
 
 // StepContext implements anchor.Context for a single run execution attempt.
 type StepContext struct {
-	ctx     context.Context
-	run     domain.Run
-	journal ports.JournalStore
-	llm     ports.LLM
-	tools   ports.ToolInvoker
-	replay  *ReplayCursor
-	seq     int
+	ctx        context.Context
+	run        domain.Run
+	journal    ports.JournalStore
+	llm        ports.LLM
+	tools      ports.ToolInvoker
+	replay     *ReplayCursor
+	failpoints ports.Failpoints
+	retry      RetryPolicy
+	seq        int
 }
 
 func newStepContext(
@@ -30,17 +32,24 @@ func newStepContext(
 	llm ports.LLM,
 	tools ports.ToolInvoker,
 	replay *ReplayCursor,
+	failpoints ports.Failpoints,
+	retry RetryPolicy,
 ) *StepContext {
 	if replay == nil {
 		replay = NewReplayCursor(nil)
 	}
+	if failpoints == nil {
+		failpoints = ports.NoopFailpoints{}
+	}
 	return &StepContext{
-		ctx:     ctx,
-		run:     run,
-		journal: journal,
-		llm:     llm,
-		tools:   tools,
-		replay:  replay,
+		ctx:        ctx,
+		run:        run,
+		journal:    journal,
+		llm:        llm,
+		tools:      tools,
+		replay:     replay,
+		failpoints: failpoints,
+		retry:      retry,
 	}
 }
 
@@ -97,55 +106,9 @@ func (s *StepContext) ExecuteLLM(stepName, prompt string) (json.RawMessage, erro
 	return resp.Output, nil
 }
 
-// ExecuteTool replays a cached tool result if present, otherwise invokes ports.ToolInvoker and journals it.
+// ExecuteTool runs the two-phase Intent -> Call -> Result protocol and D5 recovery rules.
 func (s *StepContext) ExecuteTool(stepName, toolName string, mode anchor.ToolMode, input json.RawMessage) (json.RawMessage, error) {
-	s.seq++
-	seq := s.seq
-	idemKey := domain.BuildIdempotencyKey(s.run.ID, seq, stepName)
-
-	reqHash, err := RequestHash(domain.StepKindTool, stepName, map[string]any{
-		"tool":  toolName,
-		"input": input,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	if cached, ok, err := s.replay.LookupResult(seq, domain.StepKindTool, stepName, reqHash); err != nil {
-		return nil, err
-	} else if ok {
-		return cached, nil
-	}
-
-	res, err := s.tools.Invoke(s.ctx, ports.ToolCall{
-		RunID:          s.run.ID,
-		StepName:       stepName,
-		ToolName:       toolName,
-		Mode:           ports.ToolMode(mode),
-		IdempotencyKey: idemKey,
-		FencingToken:   s.run.FencingToken,
-		Input:          input,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("tool step %q (%s): %w", stepName, toolName, err)
-	}
-
-	entry := domain.JournalEntry{
-		RunID:          s.run.ID,
-		Seq:            seq,
-		StepName:       stepName,
-		Kind:           domain.StepKindTool,
-		Status:         domain.EntryStatusResult,
-		RequestHash:    reqHash,
-		IdempotencyKey: idemKey,
-		Payload:        res.Output,
-		FencingToken:   s.run.FencingToken,
-	}
-	if err := s.journal.AppendJournalEntry(s.ctx, entry); err != nil {
-		return nil, fmt.Errorf("journal tool step %q: %w", stepName, err)
-	}
-
-	return res.Output, nil
+	return s.executeSideEffect(stepName, toolName, mode, input)
 }
 
 // ExecuteNow returns a journaled UTC timestamp so replays observe identical time (D10).

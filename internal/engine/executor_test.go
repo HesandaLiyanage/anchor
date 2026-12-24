@@ -110,13 +110,19 @@ func TestExecutorRunsProvisionAgentAndJournalsAllSteps(t *testing.T) {
 	if got.Status != domain.RunStatusCompleted {
 		t.Fatalf("expected COMPLETED, got %s (err=%s)", got.Status, got.Error)
 	}
-	if len(store.journal) != 4 {
-		t.Fatalf("expected 4 journal entries, got %d", len(store.journal))
+	var results []domain.JournalEntry
+	for _, e := range store.journal {
+		if e.Status == domain.EntryStatusResult {
+			results = append(results, e)
+		}
+	}
+	if len(results) != 4 {
+		t.Fatalf("expected 4 result journal entries, got %d (total=%d)", len(results), len(store.journal))
 	}
 	wantSteps := []string{"plan", "price", "deploy", "email"}
 	for i, want := range wantSteps {
-		if store.journal[i].StepName != want || store.journal[i].Seq != i+1 {
-			t.Fatalf("entry %d: got seq=%d step=%q, want seq=%d step=%q", i, store.journal[i].Seq, store.journal[i].StepName, i+1, want)
+		if results[i].StepName != want || results[i].Seq != i+1 {
+			t.Fatalf("result %d: got seq=%d step=%q, want seq=%d step=%q", i, results[i].Seq, results[i].StepName, i+1, want)
 		}
 	}
 }
