@@ -15,6 +15,7 @@ type chaosSmokeFixture struct {
 	NumRuns           int    `json:"num_runs"`
 	WorkerCount       int    `json:"worker_count"`
 	WorkerConcurrency int    `json:"worker_concurrency"`
+	LeaseTTL          string `json:"lease_ttl"`
 	KillInterval      string `json:"kill_interval"`
 	DrainTimeout      string `json:"drain_timeout"`
 	EffectsDelay      string `json:"effects_delay"`
@@ -65,6 +66,7 @@ func TestChaosSmokeRunsAndReports(t *testing.T) {
 		fmt.Sprintf("ANCHOR_CHAOS_NUM_RUNS=%d", fx.NumRuns),
 		fmt.Sprintf("ANCHOR_CHAOS_WORKER_COUNT=%d", fx.WorkerCount),
 		fmt.Sprintf("ANCHOR_WORKER_CONCURRENCY=%d", fx.WorkerConcurrency),
+		"ANCHOR_WORKER_LEASE_TTL="+fx.LeaseTTL,
 		"ANCHOR_CHAOS_KILL_INTERVAL="+fx.KillInterval,
 		"ANCHOR_CHAOS_DRAIN_TIMEOUT="+fx.DrainTimeout,
 		"ANCHOR_CHAOS_SERVER_URL="+h.ServerURL,
@@ -95,6 +97,9 @@ func TestChaosSmokeRunsAndReports(t *testing.T) {
 	}
 	if rep.FaultsInjected == 0 {
 		t.Fatalf("expected faults_injected > 0, got 0")
+	}
+	if rep.RunsLost != 0 {
+		t.Fatalf("expected 0 lost runs after S2 lease takeover, got %d (%+v)", rep.RunsLost, rep)
 	}
 	if rep.RunsCompleted+rep.RunsFailed+rep.RunsNeedsAttention+rep.RunsLost != rep.RunsTotal {
 		t.Fatalf("run counts do not sum to total: %+v", rep)
