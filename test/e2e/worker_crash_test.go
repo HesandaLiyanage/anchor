@@ -67,17 +67,14 @@ func TestWorkerCrashTakeoverCompletesRun(t *testing.T) {
 		t.Fatalf("CreateRun: %v", err)
 	}
 
-	// Wait until worker 1 claims the run (status == RUNNING).
+	// Wait until worker 1 has journaled at least step 1 ("plan") so replay skips LLM on takeover.
 	claimDeadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(claimDeadline) {
-		got, err := h.Client.GetRun(ctx, created.ID)
-		if err != nil {
-			t.Fatalf("GetRun: %v", err)
-		}
-		if got.Status == "RUNNING" {
+		entries, err := h.Client.ListJournal(ctx, created.ID)
+		if err == nil && len(entries) >= 1 {
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(15 * time.Millisecond)
 	}
 
 	// Kill worker 1 mid-run with SIGKILL.
@@ -113,5 +110,10 @@ func TestWorkerCrashTakeoverCompletesRun(t *testing.T) {
 	}
 	if finalRun.FencingToken < 2 {
 		t.Fatalf("expected fencing_token >= 2 after takeover, got %d", finalRun.FencingToken)
+	}
+
+	llmStats := h.GetFakeLLMStats(t)
+	if llmStats.RespentTokens != 0 || llmStats.TotalCalls != 1 {
+		t.Fatalf("expected 0 re-spent LLM tokens after replay recovery, got %+v", llmStats)
 	}
 }

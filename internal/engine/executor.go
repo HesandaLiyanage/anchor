@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -41,7 +42,13 @@ func NewExecutor(
 	}
 }
 
-// Execute runs the registered agent for `run` and persists its terminal state.
+// RegisteredAgents returns all "name@version" keys this executor can run (D11).
+func (e *Executor) RegisteredAgents() []string {
+	return e.registry.RegisteredKeys()
+}
+
+// Execute loads the run's journal in one query (D8), replays completed steps,
+// runs remaining steps, and persists the terminal state.
 func (e *Executor) Execute(ctx context.Context, run domain.Run) error {
 	handler, err := e.registry.Lookup(run.AgentName, run.AgentVersion)
 	if err != nil {
@@ -52,9 +59,31 @@ func (e *Executor) Execute(ctx context.Context, run domain.Run) error {
 		return err
 	}
 
-	stepCtx := newStepContext(ctx, run, e.journal, e.llm, e.tools)
+	entries, err := e.journal.ListJournalEntries(ctx, run.ID)
+	if err != nil {
+		return fmt.Errorf("load journal for run %s: %w", run.ID, err)
+	}
+
+	stepCtx := newStepContext(ctx, run, e.journal, e.llm, e.tools, NewReplayCursor(entries))
 	output, err := handler(stepCtx, run.Input)
 	if err != nil {
+		if errors.Is(err, domain.ErrNonDeterminism) {
+			e.logger.Warn("non-deterministic replay detected; marking NEEDS_ATTENTION",
+				"run_id", run.ID,
+				"agent", run.AgentName,
+				"fencing_token", run.FencingToken,
+				"error", err,
+			)
+			if naErr := e.runs.MarkNeedsAttention(ctx, run.ID, run.FencingToken, err.Error()); naErr != nil {
+				return fmt.Errorf("mark needs_attention %s: %w", run.ID, naErr)
+			}
+			return nil
+		}
+		if errors.Is(err, domain.ErrFenced) || errors.Is(err, context.Canceled) || ctx.Err() != nil {
+			// Ownership lost or shutdown drain; do not overwrite run state.
+			return err
+		}
+
 		e.logger.Error("agent execution failed",
 			"run_id", run.ID,
 			"agent", run.AgentName,

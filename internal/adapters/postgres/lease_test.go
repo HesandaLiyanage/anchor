@@ -25,8 +25,14 @@ func TestLeaseExpiryTakeoverAndHeartbeat(t *testing.T) {
 		t.Fatalf("CreateRun: %v", err)
 	}
 
+	// Worker registered only for v2 must NOT claim v1 run (D11).
+	wrongVer, err := store.ClaimRuns(ctx, "worker-v2", 150*time.Millisecond, []string{"provision@v2"}, 4)
+	if err != nil || len(wrongVer) != 0 {
+		t.Fatalf("expected 0 claims for unregistered version, got err=%v len=%d", err, len(wrongVer))
+	}
+
 	// Worker 1 claims with short TTL.
-	claimed1, err := store.ClaimRuns(ctx, "worker-1", 150*time.Millisecond, 4)
+	claimed1, err := store.ClaimRuns(ctx, "worker-1", 150*time.Millisecond, []string{"provision@v1"}, 4)
 	if err != nil || len(claimed1) != 1 {
 		t.Fatalf("worker-1 ClaimRuns: err=%v len=%d", err, len(claimed1))
 	}
@@ -43,7 +49,7 @@ func TestLeaseExpiryTakeoverAndHeartbeat(t *testing.T) {
 	time.Sleep(220 * time.Millisecond)
 
 	// Worker 2 takes over the expired run; fencing_token increments to 2.
-	claimed2, err := store.ClaimRuns(ctx, "worker-2", 5*time.Second, 4)
+	claimed2, err := store.ClaimRuns(ctx, "worker-2", 5*time.Second, []string{"provision@v1"}, 4)
 	if err != nil || len(claimed2) != 1 {
 		t.Fatalf("worker-2 ClaimRuns takeover: err=%v len=%d", err, len(claimed2))
 	}
@@ -61,7 +67,7 @@ func TestLeaseExpiryTakeoverAndHeartbeat(t *testing.T) {
 	if err := store.ReleaseLease(ctx, "run-lease-1", "worker-2", 2); err != nil {
 		t.Fatalf("ReleaseLease: %v", err)
 	}
-	claimed3, err := store.ClaimRuns(ctx, "worker-3", 5*time.Second, 4)
+	claimed3, err := store.ClaimRuns(ctx, "worker-3", 5*time.Second, []string{"provision@v1"}, 4)
 	if err != nil || len(claimed3) != 1 || claimed3[0].FencingToken != 3 {
 		t.Fatalf("expected immediate claim after release with token=3, got err=%v claimed=%+v", err, claimed3)
 	}

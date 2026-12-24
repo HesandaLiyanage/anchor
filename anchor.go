@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 // ToolMode declares the side-effect recovery guarantee of a tool.
@@ -27,6 +28,8 @@ type Context interface {
 	RunID() string
 	ExecuteLLM(stepName, prompt string) (json.RawMessage, error)
 	ExecuteTool(stepName, toolName string, mode ToolMode, input json.RawMessage) (json.RawMessage, error)
+	ExecuteNow(stepName string) (time.Time, error)
+	ExecuteRandom(stepName string) (float64, error)
 }
 
 // AgentHandler is the untyped execution signature stored in the runtime registry.

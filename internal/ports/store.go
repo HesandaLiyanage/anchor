@@ -22,6 +22,7 @@ type RunStore interface {
 	GetRun(ctx context.Context, id domain.RunID) (domain.Run, error)
 	CompleteRun(ctx context.Context, id domain.RunID, fencingToken int64, output json.RawMessage) error
 	FailRun(ctx context.Context, id domain.RunID, fencingToken int64, errMsg string) error
+	MarkNeedsAttention(ctx context.Context, id domain.RunID, fencingToken int64, reason string) error
 }
 
 // JournalStore appends and reads durable journal entries for a run.
@@ -32,7 +33,7 @@ type JournalStore interface {
 
 // Claimer claims ready or lease-expired runs for a worker and manages leases.
 type Claimer interface {
-	ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Duration, limit int) ([]domain.Run, error)
+	ClaimRuns(ctx context.Context, workerID string, leaseTTL time.Duration, agentKeys []string, limit int) ([]domain.Run, error)
 	HeartbeatLease(ctx context.Context, id domain.RunID, workerID string, fencingToken int64, leaseTTL time.Duration) error
 	ReleaseLease(ctx context.Context, id domain.RunID, workerID string, fencingToken int64) error
 }

@@ -136,3 +136,23 @@ func (s *Store) FailRun(ctx context.Context, id domain.RunID, _ int64, errMsg st
 	}
 	return nil
 }
+
+// MarkNeedsAttention transitions a run to NEEDS_ATTENTION (e.g. non-determinism or unsafe intent).
+func (s *Store) MarkNeedsAttention(ctx context.Context, id domain.RunID, _ int64, reason string) error {
+	const q = `
+		UPDATE runs
+		SET status = $2,
+		    error = $3,
+		    updated_at = now(),
+		    completed_at = now()
+		WHERE id = $1
+	`
+	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusNeedsAttention), reason)
+	if err != nil {
+		return fmt.Errorf("mark needs_attention %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("mark needs_attention %s: %w", id, domain.ErrNotFound)
+	}
+	return nil
+}
