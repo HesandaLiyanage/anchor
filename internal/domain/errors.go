@@ -15,4 +15,6 @@ var (
 	ErrConflict = errors.New("conflict")
 	// ErrUnsafeRecovery indicates an unresolved intent on an Unsafe tool requires human intervention (D5).
 	ErrUnsafeRecovery = errors.New("unsafe tool has unresolved intent; manual attention required")
+	// ErrSignalTimeout indicates an AwaitSignal step timed out before the signal arrived.
+	ErrSignalTimeout = errors.New("signal wait timed out")
 )

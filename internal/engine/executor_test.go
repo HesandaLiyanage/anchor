@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/HesandaLiyanage/anchor"
 	"github.com/HesandaLiyanage/anchor/examples/provision"
@@ -47,6 +48,13 @@ func (m *memStore) MarkNeedsAttention(_ context.Context, id domain.RunID, _ int6
 	r := m.runs[id]
 	r.Status = domain.RunStatusNeedsAttention
 	r.Error = reason
+	m.runs[id] = r
+	return nil
+}
+
+func (m *memStore) SuspendRun(_ context.Context, id domain.RunID, _ int64, _ *time.Time) error {
+	r := m.runs[id]
+	r.Status = domain.RunStatusWaiting
 	m.runs[id] = r
 	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -162,6 +163,29 @@ func (s *Store) MarkNeedsAttention(ctx context.Context, id domain.RunID, fencing
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("mark needs_attention %s (token=%d): %w", id, fencingToken, domain.ErrFenced)
+	}
+	return nil
+}
+
+// SuspendRun transitions a RUNNING run to WAITING with an optional wake_at timer,
+// releasing the worker lease immediately if fencingToken matches (D4).
+func (s *Store) SuspendRun(ctx context.Context, id domain.RunID, fencingToken int64, wakeAt *time.Time) error {
+	const q = `
+		UPDATE runs
+		SET status = $2,
+		    wake_at = $3,
+		    lease_owner = '',
+		    lease_expires_at = NULL,
+		    updated_at = now()
+		WHERE id = $1
+		  AND fencing_token = $4
+	`
+	tag, err := s.pool.Exec(ctx, q, string(id), string(domain.RunStatusWaiting), wakeAt, fencingToken)
+	if err != nil {
+		return fmt.Errorf("suspend run %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("suspend run %s (token=%d): %w", id, fencingToken, domain.ErrFenced)
 	}
 	return nil
 }

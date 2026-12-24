@@ -23,6 +23,13 @@ type RunStore interface {
 	CompleteRun(ctx context.Context, id domain.RunID, fencingToken int64, output json.RawMessage) error
 	FailRun(ctx context.Context, id domain.RunID, fencingToken int64, errMsg string) error
 	MarkNeedsAttention(ctx context.Context, id domain.RunID, fencingToken int64, reason string) error
+	SuspendRun(ctx context.Context, id domain.RunID, fencingToken int64, wakeAt *time.Time) error
+}
+
+// SignalStore delivers and reads durable external signals for a run (D9).
+type SignalStore interface {
+	DeliverSignal(ctx context.Context, runID domain.RunID, name string, payload json.RawMessage) error
+	GetSignal(ctx context.Context, runID domain.RunID, name string) (domain.Signal, bool, error)
 }
 
 // JournalStore appends and reads durable journal entries for a run.
